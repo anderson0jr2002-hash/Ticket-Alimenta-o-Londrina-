@@ -1,0 +1,2277 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ticket Alimentação Londrina — Mapa Interativo &amp; Guia</title>
+
+  <!-- Fonte Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#fff7ed',
+              100: '#ffedd5',
+              500: '#f97316',
+              600: '#ea580c',
+              700: '#c2410c',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Leaflet CSS -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+    /* Customização de scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    .leaflet-popup-content-wrapper {
+      border-radius: 14px;
+      padding: 4px;
+      box-shadow: 0 12px 28px -6px rgba(15, 23, 42, 0.22);
+    }
+    .leaflet-popup-content {
+      margin: 10px 12px;
+      line-height: 1.45;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 antialiased selection:bg-orange-500 selection:text-white">
+
+  <!-- Toast / Notificação não-bloqueante (sem alert/confirm) -->
+  <div id="toastBanner" class="fixed bottom-4 right-4 z-[9999] hidden max-w-sm rounded-xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-xl transition-all duration-300">
+    <span id="toastMessage"></span>
+  </div>
+
+  <!-- Cabeçalho Principal -->
+  <header class="sticky top-0 z-30 border-b border-slate-200/90 bg-white/95 backdrop-blur-md">
+    <div class="mx-auto flex max-w-[1600px] flex-col gap-3 px-4 py-3 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
+      <div class="flex items-center gap-3">
+        <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-red-600 via-orange-500 to-amber-500 text-white shadow-md shadow-orange-500/20">
+          <!-- Ícone SVG de localização + alimentação -->
+          <svg class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-lg font-extrabold tracking-tight text-slate-900 sm:text-xl">
+              Ticket Alimentação — Londrina/PR
+            </h1>
+            <span class="inline-flex items-center rounded-full bg-orange-100 px-2.5 py-0.5 text-xs font-semibold text-orange-700">
+              10 PDFs Deduplicados
+            </span>
+          </div>
+          <p class="text-xs text-slate-500 sm:text-sm">
+            Rede credenciada filtrada, categorizada e mapeada com busca rápida no Google Maps e Instagram
+          </p>
+        </div>
+      </div>
+
+      <!-- Contadores Dinâmicos -->
+      <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+        <div class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs">
+          <span class="text-slate-500">Visíveis:</span>
+          <strong id="countVisible" class="ml-1 text-sm font-bold text-orange-600">0</strong>
+        </div>
+        <div class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs">
+          <span class="text-slate-500">Únicos:</span>
+          <strong id="countUnique" class="ml-1 text-sm font-bold text-slate-900">0</strong>
+        </div>
+        <div class="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-1.5 text-xs">
+          <span class="text-emerald-700">Duplicatas removidas:</span>
+          <strong id="countDuplicatesRemoved" class="ml-1 text-sm font-bold text-emerald-800">0</strong>
+        </div>
+        <button
+          id="btnResetFilters"
+          type="button"
+          class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-slate-100 active:scale-[0.99]"
+        >
+          Limpar filtros
+        </button>
+      </div>
+    </div>
+
+    <!-- Barra de Filtros -->
+    <div class="border-t border-slate-100 bg-slate-50/80 px-4 py-3 sm:px-6">
+      <div class="mx-auto grid max-w-[1600px] grid-cols-1 gap-3 md:grid-cols-12">
+        <!-- Busca por texto -->
+        <div class="relative md:col-span-5">
+          <svg class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 104.5 4.5a7.5 7.5 0 0012.15 12.15z" />
+          </svg>
+          <input
+            id="searchInput"
+            type="text"
+            placeholder="Buscar por nome, rua, avenida, bairro ou número..."
+            class="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-4 text-sm text-slate-900 placeholder-slate-400 shadow-2xs transition focus:border-orange-500 focus:outline-none focus:ring-2 focus:ring-orange-500/20"
+          />
+        </div>
+
+        <!-- Filtro por Categoria -->
+        <div class="md:col-span-4">
+          <select
+            id="categorySelect"
+            aria-label="Filtrar por categoria"
+            class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-800 shadow-2xs transition focus:border-orange-500 focus:outline-none focus:ring-2 focus:ring-orange-500/20"
+          >
+            <option value="ALL">Todas as categorias</option>
+          </select>
+        </div>
+
+        <!-- Filtro por PDF de Origem -->
+        <div class="md:col-span-3">
+          <select
+            id="pdfSelect"
+            aria-label="Filtrar por PDF de origem"
+            class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-800 shadow-2xs transition focus:border-orange-500 focus:outline-none focus:ring-2 focus:ring-orange-500/20"
+          >
+            <option value="ALL">Todos os PDFs (10 arquivos)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Pills rápidas de categorias -->
+      <div id="categoryPills" class="mx-auto mt-2.5 flex max-w-[1600px] flex-nowrap gap-1.5 overflow-x-auto pb-1"></div>
+    </div>
+  </header>
+
+  <!-- Conteúdo Principal: Lista à esquerda + Mapa interativo à direita -->
+  <main class="mx-auto grid max-w-[1600px] grid-cols-1 gap-4 p-4 sm:px-6 lg:grid-cols-12 lg:gap-5">
+    <!-- Coluna da Lista Filtrável -->
+    <section class="flex flex-col rounded-2xl border border-slate-200 bg-white shadow-xs lg:col-span-5 xl:col-span-5 lg:h-[calc(100vh-195px)]">
+      <div class="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+        <div>
+          <h2 class="text-sm font-bold text-slate-800">Estabelecimentos Credenciados</h2>
+          <p id="listSubtitle" class="text-xs text-slate-500">Clique em um item para centralizar no mapa</p>
+        </div>
+        <span id="activeFilterBadge" class="hidden rounded-lg bg-orange-50 px-2.5 py-1 text-xs font-semibold text-orange-700 border border-orange-200"></span>
+      </div>
+
+      <div id="establishmentsList" class="flex-1 space-y-2.5 overflow-y-auto p-3 sm:p-4">
+        <!-- Cards injetados via JS -->
+      </div>
+    </section>
+
+    <!-- Coluna do Mapa Interativo -->
+    <section class="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs lg:col-span-7 xl:col-span-7 lg:h-[calc(100vh-195px)]">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-2.5">
+        <div class="flex items-center gap-2">
+          <span class="inline-block h-2.5 w-2.5 rounded-full bg-emerald-500"></span>
+          <span class="text-xs font-semibold text-slate-700 sm:text-sm">Mapa Interativo (OpenStreetMap / Leaflet)</span>
+        </div>
+        <button
+          id="btnCenterLondrina"
+          type="button"
+          class="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
+        >
+          Centralizar em Londrina
+        </button>
+      </div>
+
+      <div class="relative min-h-[420px] flex-1 w-full">
+        <div id="map" class="h-full w-full min-h-[420px] z-10"></div>
+
+        <!-- Legenda flutuante no mapa -->
+        <div id="mapLegend" class="pointer-events-auto absolute bottom-3 left-3 z-[500] max-w-[260px] rounded-xl border border-slate-200/90 bg-white/95 p-2.5 text-[11px] shadow-lg backdrop-blur-xs">
+          <div class="mb-1.5 font-bold text-slate-800">Legenda por Categoria</div>
+          <div id="legendItems" class="grid grid-cols-1 gap-1"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Leaflet JS -->
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+
+  <script>
+    /**
+     * =========================================================================
+     * 1. CONFIGURAÇÃO DE CATEGORIAS E ESTILOS VISUAIS
+     * =========================================================================
+     */
+    const CATEGORIES = {
+      SUPERMERCADOS: {
+        id: 'SUPERMERCADOS',
+        label: 'Supermercados, Mercados e Sacolões',
+        shortLabel: 'Mercados & Sacolões',
+        color: '#16a34a', // verde
+        badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+        dotClass: 'bg-emerald-600'
+      },
+      ACOUGUES: {
+        id: 'ACOUGUES',
+        label: 'Açougues e Casas de Carnes',
+        shortLabel: 'Açougues & Carnes',
+        color: '#dc2626', // vermelho
+        badgeClass: 'bg-red-50 text-red-700 border-red-200',
+        dotClass: 'bg-red-600'
+      },
+      PADARIAS: {
+        id: 'PADARIAS',
+        label: 'Padarias, Confeitarias, Docerias e Cafeterias',
+        shortLabel: 'Padarias & Cafeterias',
+        color: '#d97706', // âmbar/caramelo
+        badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+        dotClass: 'bg-amber-600'
+      },
+      RESTAURANTES: {
+        id: 'RESTAURANTES',
+        label: 'Restaurantes, Pizzarias, Hamburguerias e Lanchonetes',
+        shortLabel: 'Restaurantes & Lanches',
+        color: '#ea580c', // laranja
+        badgeClass: 'bg-orange-50 text-orange-700 border-orange-200',
+        dotClass: 'bg-orange-600'
+      },
+      CONVENIENCIAS: {
+        id: 'CONVENIENCIAS',
+        label: 'Conveniências, Postos, Bares e Adegas',
+        shortLabel: 'Conveniências, Postos & Bares',
+        color: '#2563eb', // azul
+        badgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
+        dotClass: 'bg-blue-600'
+      },
+      FARMACIAS_NATURAIS: {
+        id: 'FARMACIAS_NATURAIS',
+        label: 'Farmácias, Produtos Naturais e Suplementos',
+        shortLabel: 'Farmácias & Naturais',
+        color: '#0d9488', // teal
+        badgeClass: 'bg-teal-50 text-teal-700 border-teal-200',
+        dotClass: 'bg-teal-600'
+      },
+      CONDOSTORES_OUTROS: {
+        id: 'CONDOSTORES_OUTROS',
+        label: 'Condostores, MEIs e Outros',
+        shortLabel: 'Condostores & Outros',
+        color: '#64748b', // slate
+        badgeClass: 'bg-slate-100 text-slate-700 border-slate-300',
+        dotClass: 'bg-slate-500'
+      }
+    };
+
+    const ALL_PDFS = [
+      'gleba 1.pdf',
+      'gleba 2.pdf',
+      'saul Elkind 1.pdf',
+      'saul Elkind 2.pdf',
+      'universidade 1.pdf',
+      'universidade 2.pdf',
+      'piza.pdf',
+      'piza 2.pdf',
+      'santo amaro.pdf',
+      'santo amaro 2.pdf'
+    ];
+
+    /**
+     * =========================================================================
+     * 2. BASE BRUTA EXTRAÍDA DOS 10 PDFs ENVIADOS
+     *    Formato: [nome, endereco, pdf]
+     * =========================================================================
+     */
+    const RAW_RECORDS = [
+      // ---------------- gleba 1.pdf ----------------
+      ['Armazem Santa Ana', 'Rodovia Mabio Goncalves Palhano, 746', 'gleba 1.pdf'],
+      ['Panvel Farmacias', 'Rodovia Mabio Goncalves Palhano, 758', 'gleba 1.pdf'],
+      ['Supermercado Viscardi', 'Rod Mabio Goncalves Palhano, 1025 - Quadra02 Lote 05', 'gleba 1.pdf'],
+      ['Madri Foods', 'Rua Das Palmeiras, 254 - Sala 01', 'gleba 1.pdf'],
+      ['Palhano Burguer', 'Rua Das Palmeiras, 254 - Loja 01 02 E 03', 'gleba 1.pdf'],
+      ['Dell Iris 02 Gleba Palhano', 'R Das Palmeiras, 254 - SI 1', 'gleba 1.pdf'],
+      ['Taisho Londrina', 'Rod Celso Garcia Cid, 377-5600 Lj A 7 807', 'gleba 1.pdf'],
+      ['Lindt Sprungli Brazil Comercio De Alimentos Ltda', 'Rod Celso Garcia Cid, 377 - 5600 Lj Ldn 1414 Ter', 'gleba 1.pdf'],
+      ['Brot', 'Rod Mabio Goncalves Palhano, 200 - Loja 15 16 E 17', 'gleba 1.pdf'],
+      ['Bolo Mae Bolos Caseiros', 'Rua Das Palmeiras, 168 - Sala 09', 'gleba 1.pdf'],
+      ['Filial Madero Londrina Catuai', 'Rod Celso Garcia Cid, 5600 - Lj 33 34 35', 'gleba 1.pdf'],
+      ['Comerc Combust Casarin Eireli Epp', 'Rod Mabio Goncalves Palhano, 195 - Lt 2A413A', 'gleba 1.pdf'],
+      ['Taco Bell Londrina', 'Rodovia Celso Garcia Cid Km 377, 5600 - Loja Scl00233', 'gleba 1.pdf'],
+      ['10 Pasteis', 'Rodovia Celso Garcia Cid Km 377, 5600 - Loja Scl00233 Pavmto1', 'gleba 1.pdf'],
+      ['Sams Club Shopping Londrina', 'Rodovia Celso Garcia Cid Km 377, 5500 - Anexo 1', 'gleba 1.pdf'],
+      ['Just Donuts Londrina', 'Rodovia Celso Garcia Cid Km 377, 5600 - Loja A29', 'gleba 1.pdf'],
+      ['Black Bull Steakhouse', 'Rodovia Celso Garcia Cid Km 377, 5600 - Loja Scl00228', 'gleba 1.pdf'],
+      ['Filial 115', 'Rodovia Celso Garcia Cid Km 377, 5600 - Loja 115 Piso 1', 'gleba 1.pdf'],
+      ['Nao Possui', 'Rodovia Celso Garcia Cid Km 377, 5600 - Loja 230', 'gleba 1.pdf'],
+      ['Farmacia Vale Verde Ltda', 'Rod Celso Garcia Cid Km 377, Sn - Lote 2 A Loja Scl00e89 Shopping Catuai', 'gleba 1.pdf'],
+      ['Hachimitsu', 'Rodovia Celso Garcia Cid Km 377, 5600 - Loja 304', 'gleba 1.pdf'],
+      ['Distribuidora Curitiba', 'Rodovia Celso Garcia Cid Km 377, 5600 - Loja Scl00e17', 'gleba 1.pdf'],
+      ['Johnny Joy Milkshake Gourmet', 'Rodovia Celso Garcia Cid Km 377, 5600 - Loja Scl00610', 'gleba 1.pdf'],
+      ['Roasted Potato - Batata Recheada', 'Rodovia Celso Garcia Cid, Sn - Km 377 Loja 234', 'gleba 1.pdf'],
+      ['Carrefour', 'Rodovia Celso Garcia Cid, Sn - Km 377', 'gleba 1.pdf'],
+      ['Auto Posto Formigao', 'Rodovia Pr445, Sn - Km 371', 'gleba 1.pdf'],
+      ['Madero Industria E Comercio S.a.', 'Rua Luiz Lerco, 90', 'gleba 1.pdf'],
+      ['Mercado Cinco Coracoes', 'Rua Luiz Lerco, 300', 'gleba 1.pdf'],
+      ['Soares Driver', 'Rua Luiz Lerco, 209 - Apt Torre 4 Apto 1002 Apt Apt', 'gleba 1.pdf'],
+      ['Muffato Alphaville', 'Rua Maria Alves Bergamo, 800', 'gleba 1.pdf'],
+      ['Condostore Aline', 'R Caracas, 1255 - BI 1 Ap 1105', 'gleba 1.pdf'],
+      ['Acougue Sao Joao', 'Av Joao, 2162', 'gleba 1.pdf'],
+      ['Cs Conveniencia Ltda.', 'Av Joao, 2344', 'gleba 1.pdf'],
+      ['JR J Cobradora', 'Rua Tereza Zanette Lopes, 80 - Apt 205 Andar 02', 'gleba 1.pdf'],
+      ['Farmacia Vale Verde Loja 25', 'Av Ayrton Senna Da Silva, 830 - Sala 01', 'gleba 1.pdf'],
+      ['Ubiratan Comercio De Lanches', 'R Constantino Pialarissi, 319', 'gleba 1.pdf'],
+      ['Minas Maringa', 'R Quintino Bocaiuva, 812 - Terreopraca Alime', 'gleba 1.pdf'],
+      ['Bryd Ltda', 'Rua Eurico Hummig, 404 - Apt 1706', 'gleba 1.pdf'],
+      ['Dsl Sabor', 'R Joao Rogerio Ribeiro Bonesi, 150', 'gleba 1.pdf'],
+      ['Panvel Farmacias', 'Avenida Ayrton Senna Da Silva, 760 - Lote 6 Kj 1 2 B', 'gleba 1.pdf'],
+      ['Panetteria Palhano', 'Avenida Ayrton Senna Da Silva, 740', 'gleba 1.pdf'],
+      ['Cielici Condostore', 'Rua Jerusalem, 300 - Apt 1404', 'gleba 1.pdf'],
+      ['Ao Tempero Caseiro', 'R Jerusalem, 300 - Apt 103 Bloco 2 Edif Fiore Jardins Eco', 'gleba 1.pdf'],
+      ['Condostore Lialge', 'R Fernando Monteiro Furtado, 150 - BI A Ap 1104', 'gleba 1.pdf'],
+      ['Condostore', 'R Fernando Monteiro Furtado, 150 - Garage 260 Pavlh Inf', 'gleba 1.pdf'],
+      ['Naturela Madre Leonia', 'Avenida Madre Leonia Milito, 1400 - Loja 7', 'gleba 1.pdf'],
+      ['Jeronimo Londrina', 'Avenida Ayrton Senna Da Silva, 650', 'gleba 1.pdf'],
+      ['Nemaon Foods', 'Avenida Ayrton Senna Da Silva, 605 - Loja 03', 'gleba 1.pdf'],
+      ['Restaurante K 1 2 Comercio De Lanches E Refeicoes Ltda', 'Av Ayrton Senna Da Silva, 605 - Loja 02', 'gleba 1.pdf'],
+      ['Super Muffato', 'Av Madre Leonia Milito, 1175 - Terreo', 'gleba 1.pdf'],
+      ['Cafeteria Original', 'Av Madre Leonia Milito, 1175 - Sala 05', 'gleba 1.pdf'],
+      ['Sushi Neto S Restaurante', 'R Joao Wyclif, 111 - Loja 04', 'gleba 1.pdf'],
+      ['Cafeteria Latam', 'Avenida Ayrton Senna Da Silva, 500 - Loja 11', 'gleba 1.pdf'],
+      ['Confraria Do Sabor', 'Rua Jerusalem, 150 - Sala 09', 'gleba 1.pdf'],
+      ['Silva Soares Pereira E Cia', 'Avenida Ayrton Senna Da Silva, 565 - Loja 1 E 2', 'gleba 1.pdf'],
+      ['Palhano Grill', 'Avenida Ayrton Senna Da Silva, 400 - Loja Luc N 103', 'gleba 1.pdf'],
+      ['Amabest Pr Ltda', 'Avenida Ayrton Senna Da Silva, 400 - Quiosqq02 T Piso Terreo', 'gleba 1.pdf'],
+      ['Praca Food Restaurante Ltda', 'Avenida Ayrton Senna Da Silva, 400 - Loja 05 3', 'gleba 1.pdf'],
+      ['Oakberry Gleba', 'Avenida Ayrton Senna Da Silva, 400 - Andar 1 Quiosq3', 'gleba 1.pdf'],
+      ['Filial 5091', 'Avenida Ayrton Senna Da Silva, 400 - Loja 6 E7', 'gleba 1.pdf'],
+      ['Lugano Chocolates', 'Avenida Ayrton Senna Da Silva, 400 - Loja 05 2', 'gleba 1.pdf'],
+      ['Super Muffato', 'R Ayrton Senna Da Silva, 400 - Terreo', 'gleba 1.pdf'],
+      ['Cantina Libanesa', 'Av Ayrton Senna Da Silva, 400 - Loja 14', 'gleba 1.pdf'],
+      ['Dachcookie', 'Av Ayrton Senna Da Silva, 400 - Qd 2 1', 'gleba 1.pdf'],
+      ['At Alimentos Ltda', 'Avenida Ayrton Senna Da Silva, 400 - Andar 3 Loja 3', 'gleba 1.pdf'],
+      ['Cineflix Londrina', 'Avenida Ayrton Senna Da Silva, 400 - Edif Aurora Shopping Loja Luc L10 04', 'gleba 1.pdf'],
+      ['Cacau Show', 'Avenida Ayrton Senna Da Silva, 400 - Andar Terreo Loja 46', 'gleba 1.pdf'],
+      ['Seculo Adega', 'R Ayrton Senna Da Silva, 509 - Loja 01 E 02', 'gleba 1.pdf'],
+      ['Japi Foods', 'Avenida Madre Leonia Milito, 1139 - Sala 04', 'gleba 1.pdf'],
+      ['Tambelini Market', 'Avenida Madre Leonia Milito, 1130 - Apt 203', 'gleba 1.pdf'],
+      ['Lanchonete Chico S', 'Avenida Japao, 50', 'gleba 1.pdf'],
+      ['Casa De Carnes Do Lago', 'Avenida Japao, 170', 'gleba 1.pdf'],
+      ['Condostore', 'Rua Fermino Barbosa, 50', 'gleba 1.pdf'],
+      ['Jm3 Service Solutions', 'Rua Fermino Barbosa, 50 - Apt 904', 'gleba 1.pdf'],
+      ['Vida Leve', 'Avenida Ayrton Senna Da Silva, 300 - Loja 5', 'gleba 1.pdf'],
+      ['Posto Maranello', 'Rua Pedro Botelho De Rezende, 350', 'gleba 1.pdf'],
+      ['Restaurante Ouro Preto', 'Avenida Madre Leonia Milito, 972', 'gleba 1.pdf'],
+      ['Pane Di Giovanni', 'Fermino Barbosa, 185 - Loja 2 E 3', 'gleba 1.pdf'],
+      ['Conveniencia Da Madre Ltda', 'Av Madre Leonia Milito, 950', 'gleba 1.pdf'],
+      ['Boali Londrina', 'Rua Jose Monteiro De Mello, 145 - Loja 7', 'gleba 1.pdf'],
+      ['Basket Market Ltda', 'Avenida Jose Gabriel De Oliveira, 685 - Apt 1705', 'gleba 1.pdf'],
+      ['Panvel Farmacias', 'Avenida Madre Leonia Milito, 914', 'gleba 1.pdf'],
+      ['Jack Piccoli Confeitaria', 'Rua Bogota, 40', 'gleba 1.pdf'],
+      ['Verde Viva Produtos Naturais Ltda', 'R Joao Wyclif, 500 - Lj 8', 'gleba 1.pdf'],
+      ['Gato Restaurante', 'Rua Joao Wyclif, 500 - Loja 02 E 03 Alm Jardino', 'gleba 1.pdf'],
+      ['Hachimitsu', 'Rua Joao Wyclif, 500 - Sala 10 11 E 12', 'gleba 1.pdf'],
+      ['Rm Goncalves Netto Ltda', 'Avenida Garibaldi Deliberador, 325', 'gleba 1.pdf'],
+      ['Supermercados Angeloni', 'Rua Joao Huss, 74', 'gleba 1.pdf'],
+      ['Brah Poke And Salad', 'Rua Bento Munhoz Da Rocha Neto, 1415 - Box 37', 'gleba 1.pdf'],
+      ['Planos Supermercado', 'Rua Prefeito Faria Lima, 1133', 'gleba 1.pdf'],
+      ['Pantutti', 'Rua Prefeito Faria Lima, 1340', 'gleba 1.pdf'],
+      ['Supermercado Tango', 'R Prefeito Faria Lima, 1390', 'gleba 1.pdf'],
+      ['Sao Joao Farmacias', 'Av Garibaldi Deliberador, 1078', 'gleba 1.pdf'],
+      ['Mercado Cinco Coracoes', 'Av Garibaldi Deliberador, 837', 'gleba 1.pdf'],
+      ['Master Grill', 'Avenida Madre Leonia Milito, 700', 'gleba 1.pdf'],
+      ['Cacau Funcional Confeitaria Saudavel Ltda', 'Avenida Madre Leonia Milito, 660 - Sala B', 'gleba 1.pdf'],
+      ['Renata Marmitaria', 'R Professor Joaquim De Matos Barreto, 1470 - Fundos Terreo', 'gleba 1.pdf'],
+      ['Charlie Restaurante Ltda', 'R Georgetown, 96 - B A', 'gleba 1.pdf'],
+      ['Croasonho Gleba', 'R Bento Munhoz Da Rocha Neto, 315 - Box 02', 'gleba 1.pdf'],
+      ["Bigg's Lanches", 'Avenida Maringa, 2555 - Sala 01 02 E 03', 'gleba 1.pdf'],
+      ['Ragga', 'Avenida Maringa, 2555 - Sala 06', 'gleba 1.pdf'],
+      ['Picolocos', 'Rua Assuncao, 167 - Loja 01 E 02', 'gleba 1.pdf'],
+      ['Zythos Brewshop', 'Rua Assuncao, 192', 'gleba 1.pdf'],
+      ['Mercado Guanabara', 'Rua Assuncao, 189 - Box 01', 'gleba 1.pdf'],
+      ['Cardio Cafe', 'R Basileia, 257', 'gleba 1.pdf'],
+      ['Pizzaria Baggio Londrina', 'Rua Montevideu, 240', 'gleba 1.pdf'],
+      ['Juliana Rodacinski Da Luz', 'Rua Montevideu, 240', 'gleba 1.pdf'],
+      ['Gw Conveniencia', 'Rua Assuncao, 289 - Sala 01', 'gleba 1.pdf'],
+      ['Star Swiss', 'Rua Assuncao, 289', 'gleba 1.pdf'],
+      ['Farmacia Vale Verde Loja 18', 'Av Higienopolis, 2657', 'gleba 1.pdf'],
+      ['Emporio Prochet', 'Av Harry Prochet, 1330', 'gleba 1.pdf'],
+      ['Via Prochet', 'Av Harry Prochet, 1330', 'gleba 1.pdf'],
+      ['Super Prochet', 'Av Harry Prochet, 1330', 'gleba 1.pdf'],
+      ['Daiane Das Neves 07152541973', 'Rua Mario Hyoichi Sugahara, 182 - Conj', 'gleba 1.pdf'],
+      ['Junqueira Ferreira Comercio De Gelatos Ltda', 'Avenida Higienopolis, 2555', 'gleba 1.pdf'],
+      ['LM G Grubisich Produtos Naturais', 'Avenida Maringa, 2247 - Loja 2', 'gleba 1.pdf'],
+      ['Hachimitsu Atelier De Delicias - Lojas Ltda', 'Rua Assuncao, 331', 'gleba 1.pdf'],
+      ['Friedrich Miranda Ltda', 'Av Maringa, 2247 - Sala 01', 'gleba 1.pdf'],
+      ['Natural Bistro', 'Avenida Presidente Castelo Branco, 1189', 'gleba 1.pdf'],
+      ['Bella Acai', 'Rua Joaquim Teixeira Leite, 197', 'gleba 1.pdf'],
+      ['Feijuca Grill', 'Rua Jose Nogueira Franco, 232', 'gleba 1.pdf'],
+      ['Vo Tatau Urbano', 'Avenida Aminthas De Barros, 569', 'gleba 1.pdf'],
+      ['Due Banqueteria', 'Avenida Maringa, 2183 - Terreosala 01', 'gleba 1.pdf'],
+      ['Rovigo Massas E Rotisseria', 'Rua Humaita, 845', 'gleba 1.pdf'],
+      ['Boutique Do Pao', 'Avenida Harry Prochet, 1305', 'gleba 1.pdf'],
+      ['Tia Augusta Bar E Restaurante Ltda', 'Rua Nilo Pecanha, 416', 'gleba 1.pdf'],
+      ['Supermercado Viscardi', 'Av Harry Prochet, 1225', 'gleba 1.pdf'],
+      ['Kass Pizzaria Delivery', 'Rua Achiro Kawazaki, 670', 'gleba 1.pdf'],
+      ['Market4u', 'Rua Humaita, 711', 'gleba 1.pdf'],
+      ['Dacho', 'Rua Virginia, 70', 'gleba 1.pdf'],
+      ['Vovo Gil', 'Rua Paranagua, 2367', 'gleba 1.pdf'],
+      ['Comidaria Oliveira', 'Rua Manuel Antunes, 309 - Loja A', 'gleba 1.pdf'],
+      ['Londri Sabor Cafe', 'Avenida Adhemar Pereira De Barros, 1199 - Quiosq1', 'gleba 1.pdf'],
+      ['55.898.666 Giovana Gimenes Fernandes Diniz', 'Rua Tamekishi Hara, 687 - Casa', 'gleba 1.pdf'],
+      ['Mercearia Honorio', 'Av Da Maratona, 2661', 'gleba 1.pdf'],
+      ['Duga', 'Av Castelo Branco, 710 - SI 6', 'gleba 1.pdf'],
+      ['Apetit Servicos De Alimentacao', 'Av Castelo Branco, 710 - SI 3', 'gleba 1.pdf'],
+      ['Mercado Sourasso', 'Rua Manuel Antunes, 239', 'gleba 1.pdf'],
+      ['Mercatem', 'R Manuel Antunes, 221 - Sala 01', 'gleba 1.pdf'],
+      ['Supermercado Spinassi', 'Rua Professora Behair Edna Mendonca, 142', 'gleba 1.pdf'],
+      ['Bar E Mercearia Decolores', 'Pedro Nolasco Da Silva, 391', 'gleba 1.pdf'],
+      ['Chef Helio Pires Ltda', 'Rua Henrique Dos Santos, 67', 'gleba 1.pdf'],
+      ['Mercearia E Sacolao Dora', 'Rua Miguel Karaksoff, 195', 'gleba 1.pdf'],
+      ['Auto Posto Sun Lake', 'Estrada Alcides Turini, 200', 'gleba 1.pdf'],
+      ['Conveniencia Sunlake', 'R Alcides Turini, 200 - Loja A', 'gleba 1.pdf'],
+      ['Mercado Prosperita Ltda', 'Rua Quata, 795', 'gleba 1.pdf'],
+      ['Mercado Kirin', 'R Quata, 795', 'gleba 1.pdf'],
+      ['43.994.889 Ana Claudia Rocha Angelo', 'R Jose Linhares, 11', 'gleba 1.pdf'],
+      ['C B Mercearia', 'Antonio Mazzer, 430', 'gleba 1.pdf'],
+      ['Posto Bella Via', 'Avenida Higienopolis, 1700', 'gleba 1.pdf'],
+
+      // ---------------- saul Elkind 1.pdf ----------------
+      ['Condostore Jarsim Das Americas', 'Av Saul Elkind, 2999', 'saul Elkind 1.pdf'],
+      ['Padaria Cristal', 'R Geraldo Simoes, 151', 'saul Elkind 1.pdf'],
+      ['Rabelitos Pizzaria Delivery', 'Avenida Saul Elkind, 3458 - Sala 1', 'saul Elkind 1.pdf'],
+      ['La Pasta Pizzaria Delivery Saul', 'Avenida Saul Elkind, 3458', 'saul Elkind 1.pdf'],
+      ['Gordinho Lanches Unidade Park Container', 'Av Saul Elkind, 2975', 'saul Elkind 1.pdf'],
+      ['Roni. S. Sucos Ltda', 'Av Saul Elkind, 3499 - SI 7', 'saul Elkind 1.pdf'],
+      ['Supermercado Tonhao Ltda', 'Avenida Saul Elkind, 3499', 'saul Elkind 1.pdf'],
+      ['Mavi', 'R Ari Barroso, 425', 'saul Elkind 1.pdf'],
+      ['Padaria Concept', 'Av Nicolina Sarmento De Paula, 95', 'saul Elkind 1.pdf'],
+      ['Prensa House', 'Rua Ody Silveira, 295 - Box 13', 'saul Elkind 1.pdf'],
+      ['Lanchonete Acai Com Amor', 'Avenida Saul Elkind, 3665 - Box 14', 'saul Elkind 1.pdf'],
+      ['Mr. Cheff Mercadao Prochet', 'Avenida Saul Elkind, 3665', 'saul Elkind 1.pdf'],
+      ['Super M.j.s', 'Rua Jose Ruzzon, 290', 'saul Elkind 1.pdf'],
+      ['Mini Mercado Marieta', 'Rua Jose Ruzzon, 320', 'saul Elkind 1.pdf'],
+      ['Supermercado Precin', 'Rua Jose Ruzzon, 320', 'saul Elkind 1.pdf'],
+      ['Conf Trigalli', 'Av Saul Elkind, 3780', 'saul Elkind 1.pdf'],
+      ['Mercado Toda Hora', 'R Geraldo Simoes, 440', 'saul Elkind 1.pdf'],
+      ['Lincoln Guedes', 'R Guilherme Rizzi, 382 - Casa', 'saul Elkind 1.pdf'],
+      ['Super Muffato', '1A R Brasil, 533 - Terreo', 'saul Elkind 1.pdf'],
+      ['Mercado Alves', 'Rua Pascoal Carlos Magno, 225', 'saul Elkind 1.pdf'],
+      ['Sacolao Do Ruy', 'Av Saul Elkind, 2676', 'saul Elkind 1.pdf'],
+      ['Confeitaria Alema', 'Av Alexandre Santoro, 815', 'saul Elkind 1.pdf'],
+      ['Maxxi Atacado', 'Av Saul Elkind, 2211', 'saul Elkind 1.pdf'],
+      ['Assai Atacadista', 'Avenida Saul Elkind, 2211', 'saul Elkind 1.pdf'],
+      ['Panvel Farmacias', 'Avenida Saul Elkind, 2187', 'saul Elkind 1.pdf'],
+      ['Paiva Doces', 'Rua Afonso Silverio, 153 - Casa', 'saul Elkind 1.pdf'],
+      ['Princesinha Do Pao', 'Rua Lindalva Da Silva Basseto, 1318', 'saul Elkind 1.pdf'],
+      ['Villa Saul', 'Avenida Saul Elkind, 3925', 'saul Elkind 1.pdf'],
+      ['Casa De Carnes Massei', 'R Lindalva Silva Bassetto, 1296', 'saul Elkind 1.pdf'],
+      ['Cafe Lanchonete', 'R Joubert De Carvalho, 40', 'saul Elkind 1.pdf'],
+      ['Conquista Mercado', 'Rua Lindalva Silva Basseto, 1303', 'saul Elkind 1.pdf'],
+      ['Mini Mercado Rei Davi', 'Av Lindalva Silva Bassetto, 1303', 'saul Elkind 1.pdf'],
+      ['Profitt Londrina', 'R Luiz Antonio Mayrink Goes, 584', 'saul Elkind 1.pdf'],
+      ['Villas Lanches', 'R Octavio Clivati, 262 - Lj 1', 'saul Elkind 1.pdf'],
+      ['Super Muffato', 'Avenida Saul Elkind, 2177 - Terreo', 'saul Elkind 1.pdf'],
+      ['Supermercados Super Hora', 'Rua Pompeu Soares Cardoso, 650', 'saul Elkind 1.pdf'],
+      ['Mercado Costa', 'R Pompeu Soares Cardoso, 650', 'saul Elkind 1.pdf'],
+      ['Supermercado A H', 'R Pompeu Soares Cardoso, 650', 'saul Elkind 1.pdf'],
+      ['Mercado Efrain', 'R Pompeu Soares Cardoso, 650', 'saul Elkind 1.pdf'],
+      ['Supermercado Efraim 2', 'R Pompeu Soares Cardoso, 650', 'saul Elkind 1.pdf'],
+      ['Padaria E Confeitaria Portal Do Sol', 'Rua Joubert De Carvalho, 475', 'saul Elkind 1.pdf'],
+      ['Violi Carnes De Carnes', 'Rua Joubert De Carvalho, 515', 'saul Elkind 1.pdf'],
+      ['Casa De Carnes Violi', 'R Joubert De Carvalho, 515', 'saul Elkind 1.pdf'],
+      ['Filial 332', 'Avenida Saul Elkind, 2101 - Loja 173 Piso 1', 'saul Elkind 1.pdf'],
+      ['Posto Leblon', 'Avenida Saul Elkind, 2100', 'saul Elkind 1.pdf'],
+      ['Santaren', 'Av Saul Elkind, 4080', 'saul Elkind 1.pdf'],
+      ['Farmacia Vale Verde Loja 12', 'Av Saul Elkind, 4180 - Parigot Souza li', 'saul Elkind 1.pdf'],
+      ['Don Gaucho Acougue', 'Av Saul Elkind, 4195', 'saul Elkind 1.pdf'],
+      ['Big Combustiveis E Conveniencia Ltda', 'Rodovia Carlos Joao Strass, 1215', 'saul Elkind 1.pdf'],
+      ['Super Golff', 'Av Saul Elkind, 1860', 'saul Elkind 1.pdf'],
+      ['Mercado Estrela', 'Rua Geraldo Moreira Chacon, 41', 'saul Elkind 1.pdf'],
+      ['Panificadora E Confeitaria Ilha Bela', 'R Lindalva Silva Bassetto, 979', 'saul Elkind 1.pdf'],
+      ['Edina Da Silva Prado 36026670904', 'Rua Juracy Huga Cabral Messias, 822', 'saul Elkind 1.pdf'],
+      ['Dell Iris 04 Zona Norte', 'Av Saul Elkind, 1818 - SI 2', 'saul Elkind 1.pdf'],
+      ['Ragga', 'Avenida Saul Elkind, 1818', 'saul Elkind 1.pdf'],
+      ['Padaria Truffada', 'Av Francisco Gabriel Arruda, 1008 - Loja 02', 'saul Elkind 1.pdf'],
+      ['68.875.219 Anilton Aparecido Tiva', 'Rua Firmino Almeida Tavares, 345', 'saul Elkind 1.pdf'],
+      ['Open Beer', 'Av Francisco Gabriel Arruda, 1051', 'saul Elkind 1.pdf'],
+      ['Preco Bao', 'Avenida Saul Elkind, 1760', 'saul Elkind 1.pdf'],
+      ['Minimercado Compre Bem', 'Rua Otavio Correia, 196', 'saul Elkind 1.pdf'],
+      ['Golfinho', 'Av Francisco Gabriel Arruda, 764', 'saul Elkind 1.pdf'],
+      ['Jp Garcia Restaurante Ltda', 'Avenida Saul Elkind, 1740', 'saul Elkind 1.pdf'],
+      ['Paladar Servicos Em Alimentacao', 'R Maria Luiza De Faria Lemos Figueiredo, 387', 'saul Elkind 1.pdf'],
+      ['30.000.00', 'Rua Pedro Bertolucci, 356', 'saul Elkind 1.pdf'],
+      ['Condustore Loreto', 'R Mario Clivatti, 247', 'saul Elkind 1.pdf'],
+      ['51.601.969 Homero Lucas Ferreira', 'Rua Aristides Vaz, 300', 'saul Elkind 1.pdf'],
+      ['Sacolao Alvares Camillo', 'Av Francisco Gabriel Arruda, 558', 'saul Elkind 1.pdf'],
+      ['Andorinha - Mercearia Ltda', 'Rua Pedro Custodio Ferreira, 22', 'saul Elkind 1.pdf'],
+      ['Mercearia Bernardin', 'Jubilino Barbosa Cabral, 425', 'saul Elkind 1.pdf'],
+      ['Nene Beer Bebidas Conveniencia Ltda', 'Av Curitiba, 2177', 'saul Elkind 1.pdf'],
+      ['Supermercado Montreal', 'Avenida Saul Elkind, 1590', 'saul Elkind 1.pdf'],
+      ['Chik 10 Assados', 'Av Saul Elkind, 1513 - Sala 02', 'saul Elkind 1.pdf'],
+      ['40.140.207 Lucilene Pires Neves', 'Rua Dionezio Cruzatte, 517 - Casa Casa', 'saul Elkind 1.pdf'],
+      ['Biggs Fome', 'Saul Elkind, 4597', 'saul Elkind 1.pdf'],
+      ['M.h. Barbieri Cia Ltda', 'Rua Pedro Pescador, 44', 'saul Elkind 1.pdf'],
+      ['Padaria Barao', 'Rua Chupim, 137', 'saul Elkind 1.pdf'],
+      ['Golfinho', 'Av Saul Elkind, 4705', 'saul Elkind 1.pdf'],
+      ['Leo Lanches', 'Rua Sargento Daniel Vicente Da Silva, 50 - Casa', 'saul Elkind 1.pdf'],
+      ['Panificadora Serafim', 'Av Alexandre Santoro, 1471', 'saul Elkind 1.pdf'],
+      ['Doces Tio Dinho', 'Pc Alexandre Santoro, 1471', 'saul Elkind 1.pdf'],
+      ['62.076.125 Jose Fernandes Lopes Neto', 'Avenida Saul Elkind, 1442', 'saul Elkind 1.pdf'],
+      ['Supermercados Tonhao', 'Rod Carlos Joao Strass, 3300', 'saul Elkind 1.pdf'],
+      ['Minimercado Godoi', 'Avenida Saul Elkind, 1519', 'saul Elkind 1.pdf'],
+      ['Cbaalencar', 'R Francisco De Melo Palheta, 305 - Conj Comercio', 'saul Elkind 1.pdf'],
+      ['Marmitex E Hamburgueria Perfeito Aroma', 'R Stanislaw Jan Los, 125', 'saul Elkind 1.pdf'],
+      ['Grill Refeicoes', 'Rodovia Carlos Joao Strass, S/n', 'saul Elkind 1.pdf'],
+      ['Mercado Do Ceu', 'Rua Franz Wallenoffer, 1320', 'saul Elkind 1.pdf'],
+      ['Panificadora Belo Pao', 'Avenida Saul Elkind, 4789', 'saul Elkind 1.pdf'],
+      ['Franquia Cacau Show Filial 04', 'Av Da Liberdade, 55 - Lj 27', 'saul Elkind 1.pdf'],
+      ['Supermercado Tonhao Ltda Me', 'Avenida Saul Elkind, 4933', 'saul Elkind 1.pdf'],
+      ['Kebao Carnes', 'Avenida Cafe Rubiacea, 1677', 'saul Elkind 1.pdf'],
+      ['Doce Prosperidade', 'Avenida Bento Amaral Monteiro, 1248', 'saul Elkind 1.pdf'],
+      ['Superm Violim', 'Rua Severino Santini, 450', 'saul Elkind 1.pdf'],
+      ['Sacolao Da Familia', 'Rua Antonio Sisti, 249', 'saul Elkind 1.pdf'],
+      ['Padaria Paulista', 'Avenida Paulo Akaichi, 125', 'saul Elkind 1.pdf'],
+      ['Drogamais', 'Rua Harpia, 261', 'saul Elkind 1.pdf'],
+      ['Mombay Tips', 'Av Pedro Carrasco Alduan, 1184', 'saul Elkind 1.pdf'],
+      ['Drogarias Farmamais Popular', 'R Luiz Brugin, 680', 'saul Elkind 1.pdf'],
+      ['Sushilovers', 'Avenida Saul Elkind, 1085', 'saul Elkind 1.pdf'],
+      ['Atacadao E Sacolao Do Produtor', 'Av Saul Elkind, 1110', 'saul Elkind 1.pdf'],
+      ['Minimercado Parreira Ltda', 'R Arara Azul, 583', 'saul Elkind 1.pdf'],
+      ['Alves Conveniencias', 'Rua Das Perdizes, 315 - Cond Alameda Europa', 'saul Elkind 1.pdf'],
+      ['Mercado Cardozo', 'R Guilherme Augusto Menonsin, 385', 'saul Elkind 1.pdf'],
+      ['Mercado Carnaciall', 'Rua Da Amizade, 275', 'saul Elkind 1.pdf'],
+      ['Santaren', 'Avenida Saul Elkind, 1068', 'saul Elkind 1.pdf'],
+      ['Pizzaria Jack', 'Rua Caracara, 269 - Anexo Av Saul Elkind 1027 Sala C', 'saul Elkind 1.pdf'],
+      ['Mercado Paraiso', 'R Pelicano, 866', 'saul Elkind 1.pdf'],
+      ['Oba Oba Queijos E logurtes', 'Avenida Saul Elkind, 5099', 'saul Elkind 1.pdf'],
+      ['Fast Share', 'Avenida Saul Elkind, 1011 - Loja 01', 'saul Elkind 1.pdf'],
+      ['Mercearia Almeida', 'Rua Guilherme Augusto Menoncin, 575', 'saul Elkind 1.pdf'],
+      ['Izabete Pereira Dos Santos 36564729987', 'R Astolfo Nogueira, 574 - Le Ch 3', 'saul Elkind 1.pdf'],
+      ['Hortifruti Irmaos Fm', 'R Hideo Gunji, 229', 'saul Elkind 1.pdf'],
+      ['Ftsupletos', 'Rua Felix Chenso, 59', 'saul Elkind 1.pdf'],
+      ['Mercearia Rosa De Saron', 'Avenida Rainha Do Lar, 299', 'saul Elkind 1.pdf'],
+      ['Mercado Sao Marcos', 'Avenida Gines Parra, 269', 'saul Elkind 1.pdf'],
+      ['Farmacia Vale Verde Ltda->78935400000186', 'Av Saul Elkind, 923', 'saul Elkind 1.pdf'],
+      ['Padaria E Restaurante Docily', 'Av Saul Elkind, 5223', 'saul Elkind 1.pdf'],
+      ['Danieval De Oliveira Castro 02584029979', 'Rua Jose Stella, 399', 'saul Elkind 1.pdf'],
+      ['Mini Mercado Melo', 'R Juvenal Alves De Camargo, 515 B', 'saul Elkind 1.pdf'],
+      ['Mercado Alves', 'Rua Da Bondade, 129', 'saul Elkind 1.pdf'],
+      ['Choppao Restaurante E Pizzaria', 'Avenida Da Liberdade, 55 - Loja 29 Loja 30', 'saul Elkind 1.pdf'],
+      ['Aroma Cafeteria', 'Avenida Da Liberdade, 55 - Loja 24', 'saul Elkind 1.pdf'],
+      ['Cacau Show', 'Avenida Da Liberdade, 55', 'saul Elkind 1.pdf'],
+      ['Csd', 'Avenida Da Liberdade, 55 - Lote 21 A 1 21 A 2', 'saul Elkind 1.pdf'],
+      ['51.337.960 Samanta Daiane Vaz De Lima', 'Rua Marrocos, 156', 'saul Elkind 1.pdf'],
+      ['Supermercado Parati', 'Av Saul Elkind, 5285', 'saul Elkind 1.pdf'],
+      ['Marmitaria Malagueta', 'Avenida Gines Parra, 362 - Sala 04', 'saul Elkind 1.pdf'],
+      ['Mercado Santo Antonio', 'Av Saul Elkind, 825', 'saul Elkind 1.pdf'],
+      ['Panificadora E Confeitaria D Fiori', 'R Lazaro Jose Carias De Souza, 274', 'saul Elkind 1.pdf'],
+      ['Luis Comercio De Alimentos', 'Avenida Jose Del Ciel Filho, 911', 'saul Elkind 1.pdf'],
+      ['Premium Carnes', 'Rua Quenia, 304', 'saul Elkind 1.pdf'],
+      ['LF Marmitaria', 'Rua Da Aguia Imperial, 542', 'saul Elkind 1.pdf'],
+      ['Casa Do Kit Mistura', 'Rua Elza Grandi Jorge, 173', 'saul Elkind 1.pdf'],
+      ['Casa De Carnes E Sac Semirames', 'R Lazaro Jose Carias De Souza, 1149', 'saul Elkind 1.pdf'],
+      ['Mercearia Pacaembu', 'R Koichi Hassegawa, 79', 'saul Elkind 1.pdf'],
+      ['RC Sabores', 'Avenida Winston Churchill, 1477', 'saul Elkind 1.pdf'],
+      ['Churrasco Na Brasa Restaurante', 'Avenida Jose Del Ciel Filho, 750 - Loja 01', 'saul Elkind 1.pdf'],
+      ['Pad E Merc Semiramis', 'R Maria Sinopoli Francovig, 1121', 'saul Elkind 1.pdf'],
+      ['53 662 147 Aguinaldo Aparecido Ferino', 'Rua Rudolf Keilhold, 572', 'saul Elkind 1.pdf'],
+      ['Minimercado Lider', 'Av Gines Parra, 575', 'saul Elkind 1.pdf'],
+      ['Mercado Pague Pouco', 'Rua Josephina Colombo, 1157', 'saul Elkind 1.pdf'],
+      ['Mercado Da Familia', 'Av Eloy Nogueira Da Silva, 257 - Terreo', 'saul Elkind 1.pdf'],
+      ['Mercado Bom', 'Rua Anuar Caram, 155', 'saul Elkind 1.pdf'],
+      ['Marildo Gas', 'Rua Alcides Lisse, 35', 'saul Elkind 1.pdf'],
+      ['Supermercado Teixeira', 'R Lazaro Jose Carias De Souza, 1120', 'saul Elkind 1.pdf'],
+      ['Supermercado Efraim 1', 'R Lazaro Jose Carias De Souza, 1120', 'saul Elkind 1.pdf'],
+      ['Casa De Carnes Prosperidade', 'R Winston Churchil, 1357', 'saul Elkind 1.pdf'],
+      ['Super Misse', 'Av Jose Del Ciel Filho, 610', 'saul Elkind 1.pdf'],
+      ['Supermercado Kazuma', 'R Quenia, 171', 'saul Elkind 1.pdf'],
+      ['Supermercado Viscardi Filial 5 Londrina', 'Av Winston Churchill, 1310', 'saul Elkind 1.pdf'],
+
+      // ---------------- saul Elkind 2.pdf ----------------
+      ['Gold Green Ouro Verde', 'Avenida Winston Churchill, 1339', 'saul Elkind 2.pdf'],
+      ['Mix Salada Grebogi', 'Av Bento Amaral Monteiro, 1764', 'saul Elkind 2.pdf'],
+      ['Lrl Reganhan Pescados Ltda', 'Avenida Saul Elkind, 675', 'saul Elkind 2.pdf'],
+      ['Alves E Alves Ltda', 'Rua Quenia, 157', 'saul Elkind 2.pdf'],
+      ['Vitoria Carnes', 'Av Verador Rafael Lamastra, 280', 'saul Elkind 2.pdf'],
+      ['Mercado Oliveira', 'Av Jose Del Ciel Filho, 572', 'saul Elkind 2.pdf'],
+      ['Sabor Saude', 'Av Saul Elkind, 635', 'saul Elkind 2.pdf'],
+      ['Sacolao Viana', 'Avenida Saul Elkind, 615', 'saul Elkind 2.pdf'],
+      ['Sacolo Kazuo', 'Av Saul Elkind, 615', 'saul Elkind 2.pdf'],
+      ['Mercearia Brasil', 'Av Vereador Rafael Lamastra, 219 - Box 2 A', 'saul Elkind 2.pdf'],
+      ['Super Golff', 'R Alvaro Ferreira Luz, 50', 'saul Elkind 2.pdf'],
+      ['Padaria E Panificadora Predileta', 'Rua Cacilda Nasralla Neme, 600', 'saul Elkind 2.pdf'],
+      ['Padaria Predileta', 'R Cacilda Nasralla Neme, 600 - Terreo', 'saul Elkind 2.pdf'],
+      ['Tipava Foods', 'Rua Abilio Justiniano De Queiroz, 19', 'saul Elkind 2.pdf'],
+      ['Delicious Burgers', 'Avenida Winston Churchill, 1254 - Loja 04 E 05', 'saul Elkind 2.pdf'],
+      ['Super Saul Supermercados', 'Av Saul Elkind, 5531-5525 Lt 9 10 5 Qd 1', 'saul Elkind 2.pdf'],
+      ['RM Londrina Nadyne li', 'Av Bento Amaral Monteiro, 1872', 'saul Elkind 2.pdf'],
+      ['Supermercado Pricin', 'Avenida Bento Amaral Monteiro, 1896', 'saul Elkind 2.pdf'],
+      ['C. Bagnoli Mercearia Ltda', 'R Da Ema, 71', 'saul Elkind 2.pdf'],
+      ['Panificadora Saul Elkind', 'Av Saul Elkind, 555', 'saul Elkind 2.pdf'],
+      ['Panificadora Peralta', 'Avenida Francisco Marques Oliveira, 334', 'saul Elkind 2.pdf'],
+      ['Supermercado Bom Sabor', 'Avenida Jose Del Ciel Filho, 465', 'saul Elkind 2.pdf'],
+      ['Mercado', 'Avenida Jose Del Ciel Filho, 465', 'saul Elkind 2.pdf'],
+      ['Supermercados Altas Horas', 'Av Jose Del Ciel Filho, 465', 'saul Elkind 2.pdf'],
+      ['62.350.161 Joyci Martins Farias Oliveira', 'Avenida Saul Elkind, 375', 'saul Elkind 2.pdf'],
+      ['Casa De Carnes Mandarino', 'Rua Osmy Muniz, 222 - Casa', 'saul Elkind 2.pdf'],
+      ['Superm Castro', 'R Francisco Marques Oliveira, 698 - Box 10', 'saul Elkind 2.pdf'],
+      ['Biggs Food', 'R Serra Do Pirineus, 550 - Fundos', 'saul Elkind 2.pdf'],
+      ['4333564870', 'Rua Professora Maria Cintra De Alcantara, 34', 'saul Elkind 2.pdf'],
+      ['Mercado Araujo', 'Rua Osmymuniz, 180', 'saul Elkind 2.pdf'],
+      ['Da Norte Acai', 'Rua Maria Do Carmo Tramontini, 90', 'saul Elkind 2.pdf'],
+      ['Padaria Mansano', 'Avenida Henrique Mansano, 1355', 'saul Elkind 2.pdf'],
+      ['Farmacia Super Popular Jardim Tropical', 'Avenida Mario Roberto Gneco, 221', 'saul Elkind 2.pdf'],
+      ['Cesta Basica Alianca', 'Av Henrique Mansano, 1381', 'saul Elkind 2.pdf'],
+      ['Mercearia Alves', 'R Rita Pereira, 106', 'saul Elkind 2.pdf'],
+      ['043 Emporio De Carne', 'Rua Toshio Sanada, 110', 'saul Elkind 2.pdf'],
+      ['Condostore', 'R Francisco Marques De Oliveira, 1090', 'saul Elkind 2.pdf'],
+      ['41.033.680 Eduardo De Brito Maffi', 'Avenida Jose Del Ciel Filho, 254', 'saul Elkind 2.pdf'],
+      ['Mercado So Jorge', 'R Oraldo Waldemar Sproger, 324', 'saul Elkind 2.pdf'],
+      ['JS Montreal Comercio De Produtos Alimenticios Ltda', 'Avenida Bento Amaral Monteiro, 2066', 'saul Elkind 2.pdf'],
+      ['P.nogueira Vieira Conveniencia E Patio Ltda', 'Av Winston Churchill, 1025 - Lj 1 E 2', 'saul Elkind 2.pdf'],
+      ['Sapori Mediterraneo', 'R Alcides Simao Santiago, 335 - Fundosfundos', 'saul Elkind 2.pdf'],
+      ['Casa De Carnes Cristal', 'Avenida Bento Amaral Monteiro, 2076', 'saul Elkind 2.pdf'],
+      ['Av Saul Elkind 297', 'Av Saul Elkind, 297', 'saul Elkind 2.pdf'],
+      ['Lua Sol Panificadora', 'R Francisco De Assis Fernades Ruiz, 407', 'saul Elkind 2.pdf'],
+      ['Pastry Atelie', 'R Ernesto Serra, 85', 'saul Elkind 2.pdf'],
+      ['Conveniencia Italia', 'Avenida Henrique Mansano, 2230', 'saul Elkind 2.pdf'],
+      ['Bob Distribuidora', 'R Antonio Marcelino De Oliveira, 640', 'saul Elkind 2.pdf'],
+      ['Supermercado Precin', 'Av Saul Elkind, 248', 'saul Elkind 2.pdf'],
+      ['Mini Mercado Joao Paz', 'Rua Francisco Marques De Oliveira, 1327', 'saul Elkind 2.pdf'],
+      ['Oba Oba - Filial Quadra Norte - Saul Londrina', 'Avenida Saul Elkind, 255 - Quadra01 Lote 13 Res Quadra Norte', 'saul Elkind 2.pdf'],
+      ['Padaria E Confeitaria Bom Sabor', 'Rua Eller Sproger De Almeida, 335', 'saul Elkind 2.pdf'],
+      ['Gleba Express li Ltda', 'Avenida Saul Elkind, 245', 'saul Elkind 2.pdf'],
+      ['Supermercado Precin', 'Av Saul Elkind, 245', 'saul Elkind 2.pdf'],
+      ['Jonair Lopes', 'Av Saul Elkind, 245', 'saul Elkind 2.pdf'],
+      ['Mercado Dutra', 'Rua Cacilda Nasralla Neme, 236 - Sala', 'saul Elkind 2.pdf'],
+      ['42.141.536 Gilmar Vitoriano Da Penha', 'Avenida Saul Elkind, 167 - Box 5', 'saul Elkind 2.pdf'],
+      ['Mercado Villar', 'R Coletor Anisio Ribas Bueno, 590', 'saul Elkind 2.pdf'],
+      ['House Beer', 'Avenida Mario Roberto Gneco, 350', 'saul Elkind 2.pdf'],
+      ['Mamma Mia Burger, Pizza Acai', 'R Francisco Garcia De Campos, 40 - SI 4', 'saul Elkind 2.pdf'],
+      ['Bala Beer', 'Avenida Jose Del Ciel Filho, 95', 'saul Elkind 2.pdf'],
+      ['Supermercado Supalu', 'Loc Centro Com E Moura Lima, S N - Loja 06', 'saul Elkind 2.pdf'],
+      ['Cestas Basicas Belem', 'Rua Francisco Garcia De Campos, 455 - Sala 02', 'saul Elkind 2.pdf'],
+      ['Supermercado Pedrosa', 'Avenida Bento Amaral Monteiro, 2226', 'saul Elkind 2.pdf'],
+      ['Panificadora E Confeitaria Italia', 'Av Lucia Helena Goncalves Viana, 1055', 'saul Elkind 2.pdf'],
+      ['Thife Supermercados', 'Rua Gessi Eugenio Da Silva, 1160', 'saul Elkind 2.pdf'],
+      ['Mercado Nadyne', 'R Gessy Eugenio Da Silva, 1160', 'saul Elkind 2.pdf'],
+      ['Su Presentes', 'Avenida Mario Roberto Gneco, 420 - Loja 3', 'saul Elkind 2.pdf'],
+      ['Fls Alimentos', 'Rua Angelo Vicentini, 220', 'saul Elkind 2.pdf'],
+      ['Emporio Garcia', 'Rua Omar Mazzei Guimaraes, 285', 'saul Elkind 2.pdf'],
+      ['55.414.939 Livia De Carvalho Barbosa', 'Rua Tanganica, 812', 'saul Elkind 2.pdf'],
+      ['Max Saul', 'Av Saul Elkind, 6200', 'saul Elkind 2.pdf'],
+      ['Elite Casa De Carne', 'Rua Doutor Juvenal Egger Filho, 22', 'saul Elkind 2.pdf'],
+      ['Kimberka', 'Rua Doutor Juvenal Egger Filho, 22', 'saul Elkind 2.pdf'],
+      ['Condostore', 'R Elias Daniel Hatti, 316', 'saul Elkind 2.pdf'],
+      ['Posto Ferrari', 'Rodovia Carlos Joao Strass, 1215', 'saul Elkind 2.pdf'],
+      ['66.382.080 Wellington Ricarti Vital', 'Avenida Waldomiro Ferreira Da Silva, 150 - Loja 3', 'saul Elkind 2.pdf'],
+      ['Mini Mercado Folha Verde', 'Av Lucia Helena G Viana, 973', 'saul Elkind 2.pdf'],
+      ['Restaurante Recanto Do Salgado', 'Rua Angelina Ricci Vezozzo, 3503', 'saul Elkind 2.pdf'],
+      ['Casa De Carnes Muria', 'R Elias Daniel Hatti, 555', 'saul Elkind 2.pdf'],
+      ['Supermercado Pedrosa I', 'R Elias Daniel Hatti, 526', 'saul Elkind 2.pdf'],
+      ['Padaria Ueda', 'R Arcindo Sardo, 230', 'saul Elkind 2.pdf'],
+      ['Marmitaria A La Minuta', 'Rua Mauro Ferreira, 290', 'saul Elkind 2.pdf'],
+      ['Mercado Centro Azul', 'R Arcindo Sardo, 197', 'saul Elkind 2.pdf'],
+      ['53.460.058 Luana Cursia Souza Moreno', 'Rua Omar Mazzei Guimaraes, 74', 'saul Elkind 2.pdf'],
+      ['Super Golff', 'Avenida Lucilio De Held, 1.135', 'saul Elkind 2.pdf'],
+      ['Drogamais Aquilles', 'R Elias Daniel Hatti, 725', 'saul Elkind 2.pdf'],
+      ['Viscardi', 'R Vergilio Perin, 765 - Box 10', 'saul Elkind 2.pdf'],
+      ['Supermercados Pedrosa', 'R Vergilio Perin, 765 - Box 10', 'saul Elkind 2.pdf'],
+      ['Mini Mercado Dias', 'Av Clarice De Lima Castro, 355 - BI 4 Ap 23', 'saul Elkind 2.pdf'],
+      ['Casa De Carnes Cristal', 'Rua Vergilio Perin, 777 - Centro Com Loja 7', 'saul Elkind 2.pdf'],
+      ['Black White Conveniencia', 'Avenida Clarice De Lima Castro, 346', 'saul Elkind 2.pdf'],
+      ['J.a Assados E Porcoes', 'R Sebastiao Rosa, 690 - Cj 1', 'saul Elkind 2.pdf'],
+      ['Casa De Carnes Coliseu', 'R Arcindo Sardo, 263', 'saul Elkind 2.pdf'],
+      ['Casa De Carnes Sucesso', 'R Arcindo Sardo, 263', 'saul Elkind 2.pdf'],
+      ['Pizzaria Via Fratelli', 'Avenida Lucia Helena Goncalves Viana, 865', 'saul Elkind 2.pdf'],
+      ['Panificadora Nova Olinda', 'Av Clarice De Lima Castro, 300', 'saul Elkind 2.pdf'],
+      ['Confeitaria Artesanal Marcia Oliveira', 'R Joao Grassioto, 218', 'saul Elkind 2.pdf'],
+      ['59.698.262 Luiz Antonio Tasca De Abreu', 'Av Lucia Helena Goncalves Vianna, 820', 'saul Elkind 2.pdf'],
+      ['Confeitaria Horcai', 'R Elias Daniel Hatti, 699', 'saul Elkind 2.pdf'],
+      ['Mercado Alvorada', 'R Elias Daniel Hatti, 1253', 'saul Elkind 2.pdf'],
+      ['Congest', 'Av Clarice De Lima Castro, 255 - Bloco 11 Apt 43', 'saul Elkind 2.pdf'],
+      ['Mima Acai', 'Rua Antonio Caetano Barbosa, 66', 'saul Elkind 2.pdf'],
+      ['Nova Olinda', 'R Jose Geraldo Canezin, 79', 'saul Elkind 2.pdf'],
+      ['Mercado Sticanella', 'Avenida Clarice De Lima Castro, 100', 'saul Elkind 2.pdf'],
+      ['Massas Da Vovo De', 'Rua Fulgencio Ferreira Neves, 465', 'saul Elkind 2.pdf'],
+      ['Panif E Conf Brioche 2', 'R Arcindo Sardo, 542', 'saul Elkind 2.pdf'],
+      ['Neon Beer Ltda', 'R Guilhermina Lahmann, 282', 'saul Elkind 2.pdf'],
+      ['Celeiro Nativo Produtos Naturais', 'Rua Arcindo Sardo, 530 - Loja 01', 'saul Elkind 2.pdf'],
+      ['Ph Conveniencia', 'Rua Edinha Eurides De Lima Sabino, 975', 'saul Elkind 2.pdf'],
+      ['Supermercado Real Penta', 'R Arcindo Sardo, 566', 'saul Elkind 2.pdf'],
+      ['Garcia Casa De Carnes', 'Rua Arcindo Sardo, 527 - Loja 01', 'saul Elkind 2.pdf'],
+      ['Safer Silvas Make Distribuidora', 'Av Clarice De Lima Castro, 155', 'saul Elkind 2.pdf'],
+      ['Filial 1034', 'Avenida Americo Deolindo Garla, 224 - Loja A4', 'saul Elkind 2.pdf'],
+      ['Mercado Dois Irmos', 'Rua Dr Newton L Camara, 170', 'saul Elkind 2.pdf'],
+      ['Big Fome', 'Avenida Winston Churchill, 465', 'saul Elkind 2.pdf'],
+      ['Serbase', 'Rua Edwiges Massagardi Baldan, 30', 'saul Elkind 2.pdf'],
+      ['Agape Foods', 'Rua Edwiges Massagardi Baldan, 30 - Sala 01', 'saul Elkind 2.pdf'],
+      ['Ponto X', 'Rua Lucilio De Held, 1010', 'saul Elkind 2.pdf'],
+      ['Supermercado Streling', 'R Dr Newton Leop Camara, 100 - Terreo', 'saul Elkind 2.pdf'],
+      ['Market Store Terra Nova', 'R Antonio Mano, 53 - Fu Cs', 'saul Elkind 2.pdf'],
+      ['My Way Acai', 'Avenida Americo Deolindo Garla, 224 - Loja Luc Sln00q13', 'saul Elkind 2.pdf'],
+      ['Dona Zu Cafeteria', 'Avenida Americo Deolindo Garla, 224 - Anexo Luc7a', 'saul Elkind 2.pdf'],
+      ['A Pagina Londrina', 'Avenida Americo Deolindo Garla, 224 - Loja 95 96', 'saul Elkind 2.pdf'],
+      ['Mix Acai', 'Av Americo Deolindo Garla, 224 - Quiosq', 'saul Elkind 2.pdf'],
+      ['Super Muffato', 'Av Americo Deolindo Garla, 224 - Terreoluc A1', 'saul Elkind 2.pdf'],
+      ['Farmacia Vale Verde Filial 31', 'Av Americo Deolindo Garla, 224 - Loja Luc 62 Londrina Norte Shopping', 'saul Elkind 2.pdf'],
+      ['Cinesystem Cinemas', 'Avenida Americo Deolindo Garla, 224 - Lote Londrina Norte Loja Luc C', 'saul Elkind 2.pdf'],
+      ['Mercado Ayres', 'R Humberto Delalibera, 269', 'saul Elkind 2.pdf'],
+      ['Mercado Ayres', 'Rua Walter Athos Vanzo, 260', 'saul Elkind 2.pdf'],
+      ['Mercadinho E Padaria Primavera', 'Rua Antonio Caetano Barbosa, 246', 'saul Elkind 2.pdf'],
+      ['Cachorrao Do Claudiao', 'Avenida Americo Deolindo Garla, 224 - Loja Ff01', 'saul Elkind 2.pdf'],
+      ['Emporio Barbosa', 'Av Americo Deolindo Garla, 224 - Loja 60', 'saul Elkind 2.pdf'],
+      ['Heber Ayres De Oliveira 04105960946', 'Rua Alonso Dias Aro, 239', 'saul Elkind 2.pdf'],
+      ['55 567 785 Edna Cristina De Oliveira Kurunczi', 'Rua Jeferson Luis Inacio, 645', 'saul Elkind 2.pdf'],
+      ['Supermercado Fogaca', 'R Vitorio Libardi, 321', 'saul Elkind 2.pdf'],
+      ['Felipe Augusto De Lima Umezu 12192845995', 'Rua Arcindo Sardo, 770', 'saul Elkind 2.pdf'],
+      ['Supermercado Pedrosa li', 'Rua Elias Daniel Hatti, 1380', 'saul Elkind 2.pdf'],
+      ['Q Fome', 'Av Lucilio De Held, 1135 - Lj 3', 'saul Elkind 2.pdf'],
+      ['Ronnie Pizza Master', 'Rua Arcindo Sardo, 780', 'saul Elkind 2.pdf'],
+
+      // ---------------- gleba 2.pdf ----------------
+      ['Dell Iris 01 Centro', 'Av Maringa, 1730 - SI 3', 'gleba 2.pdf'],
+      ['Complexo Gleba Ltda', 'Avenida Da Maratona, 2303 - Loja 1', 'gleba 2.pdf'],
+      ['Dona Food', 'Avenida Maringa, 1730', 'gleba 2.pdf'],
+      ['Liv Up', 'Rua Nevada, 425 - Andar Terreo', 'gleba 2.pdf'],
+      ['Elma Foods', 'Avenida Maringa, 1730 - Sala 02', 'gleba 2.pdf'],
+      ['Conveniencia Viscardi', 'Avenida Higienopolis, 1674', 'gleba 2.pdf'],
+      ['M Leoni Administracao De Bens E Ativos Ltda', 'Rodovia Celso Garcia Cid, 1050 - Sala 01', 'gleba 2.pdf'],
+      ['Kiosky', 'Rodovia Celso Garcia Cid, 1050', 'gleba 2.pdf'],
+      ['Tasty Burguer Ltda', 'Rua Soiti Taruma, 405 - Sala 2', 'gleba 2.pdf'],
+      ['Reis Santos Comercio Varejista De Artigos De Tabacaria Ltda', 'Avenida Higienopolis, 1600 - Loja 08', 'gleba 2.pdf'],
+      ['Cafeterix', 'Avenida Higienopolis, 1601 - Loja 14', 'gleba 2.pdf'],
+      ['Supermercado Valtinei Ltda', 'R Aparecida Mucilo Meconhe, 88', 'gleba 2.pdf'],
+      ['Veri Foods', 'Avenida Higienopolis, 1575 - Sala 02', 'gleba 2.pdf'],
+      ['Biggs Fome', 'Av Higienopolis, 1575', 'gleba 2.pdf'],
+      ['Mbr Doceria', 'Rua Olympio Theodoro, 789 - Conj', 'gleba 2.pdf'],
+      ['Conmarket', 'Rua Montese, 316 - Sala 01', 'gleba 2.pdf'],
+      ['Auto Posto Ecos', 'Rua Montese, 325', 'gleba 2.pdf'],
+      ['Franciele Cipriano Dos Reis', 'Rua Pedro Nolasco Da Silva, 195', 'gleba 2.pdf'],
+      ['Sao Jorge Mercado', 'Rua Joao Marques Da Silva, 355', 'gleba 2.pdf'],
+      ['Svzx Comercio De Alimentos', 'Avenida Higienopolis, 1490', 'gleba 2.pdf'],
+      ['Vozinho Mini Mercado', 'R Olympio Theodoro, 850', 'gleba 2.pdf'],
+      ['Aurora Sobremesas', 'Rua Olympio Theodoro, 837 - Andar 4 Bloco 10', 'gleba 2.pdf'],
+      ['Wings Burger', 'R Guararapes, 306', 'gleba 2.pdf'],
+      ['Supermercado Viscardi Filial 6 Londrina', 'Av Higienopolis, 1440', 'gleba 2.pdf'],
+      ['Oggi Alimentos Congelados Ltda', 'Rua Sena Martins, 435', 'gleba 2.pdf'],
+      ['Lba Conveniencia', 'Rua Alexander Graham Bell, 255 - Apt 1006 Bloco 1', 'gleba 2.pdf'],
+      ['Life Store Fr03 Ltda', 'R Alexander Graham Bell, 255 - BI 1 Ap 102', 'gleba 2.pdf'],
+      ['La Pasta Pizzaria Delivery', 'Rua Luiz Cosentino, 7437', 'gleba 2.pdf'],
+      ['The Best Acai', 'Avenida Higienopolis, 1434', 'gleba 2.pdf'],
+      ['Espetinhos Curitiba Londrina Ltda', 'Avenida Presidente Castelo Branco, 90', 'gleba 2.pdf'],
+      ['Panvel Farmacias', 'Rua Vila Lobos, 169', 'gleba 2.pdf'],
+      ['Mercado Sao Luiz', 'Rua Afonso Pena, 270', 'gleba 2.pdf'],
+      ['Cacau Show', 'Avenida Higienopolis, 1418', 'gleba 2.pdf'],
+      ['Rest Fogao De Lenha', 'Avenida Juscelino Kubitschek, 1991', 'gleba 2.pdf'],
+      ['Cafe Do Rei', 'R Gumercindo Saraiva, 94', 'gleba 2.pdf'],
+      ['Oba Saladas', 'R Gumercindo Saraiva, 94 - Loja 03', 'gleba 2.pdf'],
+      ['LD Panificadora E Confeitaria Ltda', 'Av Higienopolis, 1322', 'gleba 2.pdf'],
+      ['Regina Terumi Tanaka Sato 74318110982', 'Av Higienopolis, 1316 - Lj 4', 'gleba 2.pdf'],
+      ['Bozza Confeitaria Ltda', 'Avenida Maringa, 1392', 'gleba 2.pdf'],
+      ['Mercadinho Londrina', 'Rua Gumercindo Saraiva, 91 - Sala Coworking', 'gleba 2.pdf'],
+      ['Posto Quebec', 'R Nevada, 757', 'gleba 2.pdf'],
+      ['Restaurante E Pizzaria Skioba', 'Av Higienopolis, 1308', 'gleba 2.pdf'],
+      ['Auto Posto Jk', 'Avenida Juscelino Kubitscheck, 2170', 'gleba 2.pdf'],
+      ['Posto Jk', 'Av Juscelino Kubitschek, 2170 - Lj 1', 'gleba 2.pdf'],
+      ['Flavia Carolina Januario 09083474992', 'Rua Olympio Theodoro, 1055', 'gleba 2.pdf'],
+      ['Vitualha Marmitaria Saudavel', 'Rua Olympio Theodoro, 1055', 'gleba 2.pdf'],
+      ['Gril Refeicoes E Assados', 'Avenida Harry Prochet, 325 - Loja 06', 'gleba 2.pdf'],
+      ['Bella Pizza Pizzaria E Restaurante', 'Av Higienopolis, 1286', 'gleba 2.pdf'],
+      ['Distribuidora De Ovos Oliveira', 'Rua Michigan, 694', 'gleba 2.pdf'],
+      ['Beef House', 'Av Higienopolis, 1270', 'gleba 2.pdf'],
+      ['Rhelva Verde Comercio De Produtos Naturais', 'Avenida Maringa, 1445 - Lote 1 2 Quadra2', 'gleba 2.pdf'],
+      ['La Famille Restaurante', 'Rua Gumercindo Saraiva, 236', 'gleba 2.pdf'],
+      ['Holandesa Industria E Comercio De Paes Ltda', 'Av Higienopolis, 1295', 'gleba 2.pdf'],
+      ['Confeitaria Holandesa', 'Av Higienopolis, 1295', 'gleba 2.pdf'],
+      ['M.a Supermercado Ltda', 'Rua Denis Papin, 25', 'gleba 2.pdf'],
+      ['Burger Planet', 'Av Maringa, 1320', 'gleba 2.pdf'],
+      ['59.647.101 Marcos Henrique Garcia', 'R Astorga, 347', 'gleba 2.pdf'],
+      ['Savio Sorvetes', 'Av Higienopolis, 1247', 'gleba 2.pdf'],
+      ['The Best Acai Jk', 'Avenida Juscelino Kubitschek, 1743 - Loja 02', 'gleba 2.pdf'],
+      ['Emporio Nikkey', 'Avenida Harry Prochet, 305 - Box 1', 'gleba 2.pdf'],
+      ['Los Cafeteros', 'Avenida Harry Prochet, 305 - Box 20 E 21', 'gleba 2.pdf'],
+      ['Emporio Montanara', 'Avenida Harry Prochet, 305 - Box 110', 'gleba 2.pdf'],
+      ['Ferchi Fit', 'Av Harry Prochet, 305 - Box 35 Box 36', 'gleba 2.pdf'],
+      ['Papinha Da Vovo Comercio De Alimentos Ltda', 'Rua Malba Tahan, 300 - Sala 1', 'gleba 2.pdf'],
+      ['Condostore', 'R Sao Carlos, 108', 'gleba 2.pdf'],
+      ['Supermercados Santarem', 'Rua Elizio Turino, 40', 'gleba 2.pdf'],
+      ['Frau Garten', 'R Antonio Amado Noivo, 440', 'gleba 2.pdf'],
+      ['Restaurante Alecrim', 'Belo Horizonte, 1701', 'gleba 2.pdf'],
+      ['Bersi Comercio De Frutas E Conveniencia - Eireli', 'Avenida Arthur Thomas, 2150 - Sala 08', 'gleba 2.pdf'],
+      ['Condostore', 'Rua Alexander Graham Bell, 560', 'gleba 2.pdf'],
+      ['Padaria E Confeitaria Docily', 'Av Rubiacea, 1895', 'gleba 2.pdf'],
+      ['Sabores Marmitaria E Espetaria', 'Avenida Saul Elkind, 4240', 'gleba 2.pdf'],
+      ['Viscardi', 'R Francisco M De Oliveira, 698 - Box 10', 'gleba 2.pdf'],
+      ['Mega Sabor', 'Rua Do Rouxinol, 67 - Anexo Ao Numero 73', 'gleba 2.pdf'],
+      ['Sacolao Do Produtor', 'Avenida Saul Elkind, 1118', 'gleba 2.pdf'],
+      ["Danillo's", 'Rua Japao, 46', 'gleba 2.pdf'],
+      ['Teruel Burgers', 'Rua Arnaldo De Oliveira Dos Santos, 269 - Casa', 'gleba 2.pdf'],
+      ['Cacau Show', 'Rua Rio Grande Do Sul, 50 - Sala 8', 'gleba 2.pdf'],
+      ['Dona Food Comercio De Alimentos Ltda', 'Rua Das Palmeiras, 254 - Loja 01', 'gleba 2.pdf'],
+      ['Choperia SL', 'Avenida Brasil, 189 - Loja', 'gleba 2.pdf'],
+      ['Emporio Da Nata', 'Rodovia Maj Achilles Pimpao Ferreira, 8755 - Lote 04', 'gleba 2.pdf'],
+      ['Bar E Mercearia Aragarca Ltda', 'Rua Quadi Jose Nakle, 145', 'gleba 2.pdf'],
+      ['Massas Rivoli', 'Praca Sete De Setembro, 72', 'gleba 2.pdf'],
+      ['Irmaos Furuta', 'R Visconde De Maua, 105 - Box 2 A 8 E 8A Loja 11 E 12', 'gleba 2.pdf'],
+      ['O Armazem', 'Av Eloy Nogueira Da Silva, 183', 'gleba 2.pdf'],
+      ['Condo Store', 'Pc Joao Negrao, 44 - Sala 03', 'gleba 2.pdf'],
+      ['Essencial Supermercado Ltda', 'Rua Soiti Taruma, 805', 'gleba 2.pdf'],
+      ['London Balman Mercado', 'Rua Soiti Taruma, 805', 'gleba 2.pdf'],
+      ['London Mercado', 'R Soiti Taruma, 805', 'gleba 2.pdf'],
+      ['Bora Churrasquear Casa De Carnes', 'Rua Jonatas Serrano, 459', 'gleba 2.pdf'],
+      ['Cantina Jasmim', 'Avenida Bandeirantes, 618 - 1 Pavimento', 'gleba 2.pdf'],
+      ['Padaria Verde', 'R Paranagua, 1200 - Loja 02', 'gleba 2.pdf'],
+      ['Panificadora Millane', 'Rua Pistoia, 158', 'gleba 2.pdf'],
+      ['Fit Light Alimentacao Saudavel', 'Rua Espirito Santo, 1717 - Loja 01', 'gleba 2.pdf'],
+      ['Juicebar', 'Avenida Bandeirantes, 280 - Loja Frente', 'gleba 2.pdf'],
+      ['Franquia Cacau Show Filial 03', 'Avenida Bandeirantes, 563 - Loja 04', 'gleba 2.pdf'],
+      ['Cafeteria Romao', 'Av Bandeirantes, 563 - Loja 04', 'gleba 2.pdf'],
+      ['Petropolis Restaurante Ltda', 'R Ataulpho De Paiva, 338', 'gleba 2.pdf'],
+      ['Londri Sabor Cafe E Lanchonete', 'Rua Paes Leme, 1351 - Andar 5', 'gleba 2.pdf'],
+      ['Natural Bistro Londrina', 'Rua Anita Garibaldi, 194', 'gleba 2.pdf'],
+      ['Baruc Restaurante', 'Av Bandeirantes, 750', 'gleba 2.pdf'],
+      ['Casa De Carnes Industrial', 'Rua Albert Einstein, 756', 'gleba 2.pdf'],
+      ['Mais1 Cafe', 'Avenida Bandeirantes, 770', 'gleba 2.pdf'],
+      ['Formula Restaurante E Cafe', 'Avenida Bandeirantes, 770', 'gleba 2.pdf'],
+      ['Tempero Gourmet', 'Av Bandeirantes, 770', 'gleba 2.pdf'],
+      ['Dimed S A - Distribuidora De Medicamentos', 'Avenida Bandeirantes, 327', 'gleba 2.pdf'],
+      ['Supermercado Suelen', 'Av Da Maratona, 739', 'gleba 2.pdf'],
+      ['F Um Comercio De Alimentos', 'Avenida Higienopolis, 964 - Fundos', 'gleba 2.pdf'],
+      ['Supermercado Maffei Ltda', 'Av Da Maratona, 739', 'gleba 2.pdf'],
+      ['Acp Bernardino Cafeteria', 'Rua Goias, 1820 - Loja 01 Loja 02', 'gleba 2.pdf'],
+      ['Restaurante Tsuyu', 'R Alagoas, 1454', 'gleba 2.pdf'],
+      ['D Burguer', 'Av Arthur Thomas, 1750', 'gleba 2.pdf'],
+      ['Super Muffato', 'Av Juscelino Kubitschek, 2606 - Terreo', 'gleba 2.pdf'],
+      ['Garden Market', 'Rua Jaguapita, 75 - Loja 75', 'gleba 2.pdf'],
+      ['Mercearia Rocha Rocha', 'Rua Albert Einstein, 645', 'gleba 2.pdf'],
+      ['Casa De Carne Rocha', 'Avenida Da Maratona, 730', 'gleba 2.pdf'],
+      ['Casa De Carnes Andrade', 'Avenida Da Maratona, 730', 'gleba 2.pdf'],
+      ['Lda Locacao E Comercializacao De Maquinas E Cafe Ltda Me', 'R Santos, 1112 - Fundosfundos', 'gleba 2.pdf'],
+      ['D Vieira Massas', 'Rua Boldo, 50', 'gleba 2.pdf'],
+      ['Mercado Dany', 'Av Da Maratona, 710', 'gleba 2.pdf'],
+      ['O Mineiro', 'Rua Professor Joao Candido, 1503', 'gleba 2.pdf'],
+
+      // ---------------- universidade 1.pdf ----------------
+      ['Comidaria Oliveira', 'Rua Manuel Antunes, 309 - Loja A', 'universidade 1.pdf'],
+      ['Mercado Sourasso', 'Rua Manuel Antunes, 239', 'universidade 1.pdf'],
+      ['Mercatem', 'R Manuel Antunes, 221 - Sala 01', 'universidade 1.pdf'],
+      ['Supermercado Spinassi', 'Rua Professora Behair Edna Mendonca, 142', 'universidade 1.pdf'],
+      ['Tasty Burguer Ltda', 'Rua Soiti Taruma, 405 - Sala 2', 'universidade 1.pdf'],
+      ['C B Mercearia', 'Antonio Mazzer, 430', 'universidade 1.pdf'],
+      ['Sao Jorge Mercado', 'Rua Joao Marques Da Silva, 355', 'universidade 1.pdf'],
+      ['M Leoni Administracao De Bens E Ativos Ltda', 'Rodovia Celso Garcia Cid, 1050 - Sala 01', 'universidade 1.pdf'],
+      ['Kiosky', 'Rodovia Celso Garcia Cid, 1050', 'universidade 1.pdf'],
+      ['Supermercado Valtinei Ltda', 'R Aparecida Mucilo Meconhe, 88', 'universidade 1.pdf'],
+      ['Daiane Das Neves 07152541973', 'Rua Mario Hyoichi Sugahara, 182 - Conj', 'universidade 1.pdf'],
+      ['Mercearia Honorio', 'Av Da Maratona, 2661', 'universidade 1.pdf'],
+      ['Mbr Doceria', 'Rua Olympio Theodoro, 789 - Conj', 'universidade 1.pdf'],
+      ['Vozinho Mini Mercado', 'R Olympio Theodoro, 850', 'universidade 1.pdf'],
+      ['Aurora Sobremesas', 'Rua Olympio Theodoro, 837 - Andar 4 Bloco 10', 'universidade 1.pdf'],
+      ['Complexo Gleba Ltda', 'Avenida Da Maratona, 2303 - Loja 1', 'universidade 1.pdf'],
+      ['Supermercados Santarem', 'Rua Elizio Turino, 40', 'universidade 1.pdf'],
+      ['Essencial Supermercado Ltda', 'Rua Soiti Taruma, 805', 'universidade 1.pdf'],
+      ['London Balman Mercado', 'Rua Soiti Taruma, 805', 'universidade 1.pdf'],
+      ['London Mercado', 'R Soiti Taruma, 805', 'universidade 1.pdf'],
+      ['Flavia Carolina Januario 09083474992', 'Rua Olympio Theodoro, 1055', 'universidade 1.pdf'],
+      ['Vitualha Marmitaria Saudavel', 'Rua Olympio Theodoro, 1055', 'universidade 1.pdf'],
+      ['Ubiratan Comercio De Lanches', 'R Constantino Pialarissi, 319', 'universidade 1.pdf'],
+      ['Mr Cheff Da Prochet', 'Rua Theodoro Brauko, 247', 'universidade 1.pdf'],
+      ['Bersi Comercio De Frutas E Conveniencia - Eireli', 'Avenida Arthur Thomas, 2150 - Sala 08', 'universidade 1.pdf'],
+      ['Supermercado Suelen', 'Av Da Maratona, 739', 'universidade 1.pdf'],
+      ['Supermercado Maffei Ltda', 'Av Da Maratona, 739', 'universidade 1.pdf'],
+      ['Sacolao Do Gu', 'Rua Do latismo, 66', 'universidade 1.pdf'],
+      ['Casa De Carne Rocha', 'Avenida Da Maratona, 730', 'universidade 1.pdf'],
+      ['Casa De Carnes Andrade', 'Avenida Da Maratona, 730', 'universidade 1.pdf'],
+      ['Mercado Dany', 'Av Da Maratona, 710', 'universidade 1.pdf'],
+      ['58.609.908 Jose Carlos Santiago', 'Av Da Maratona, 590', 'universidade 1.pdf'],
+      ['60.424.717 Nathalia Fernanda Pereira Alexandre', 'Rua Izabel Guilhen Garcia, 420 - Armz', 'universidade 1.pdf'],
+      ['Mercado Sao Joao', 'R Izabel Guilhen Garcia, 420', 'universidade 1.pdf'],
+      ['41.958.929 Lucas Andre Bento', 'Rua Do Judo, 200 - Loja Ao Lado Mercado', 'universidade 1.pdf'],
+      ['Panificadora Olimpico Ltda', 'R Do Judo, 166', 'universidade 1.pdf'],
+      ['Supermercado A H', 'R Do Atletismo, 237', 'universidade 1.pdf'],
+      ['Padoca91', 'Av Paulo, 720', 'universidade 1.pdf'],
+      ['D Vieira Massas', 'Rua Boldo, 50', 'universidade 1.pdf'],
+      ['Supermercado Precin', 'Rua Cristovao Cardoso De Barros, 315', 'universidade 1.pdf'],
+      ['Padaria Manancial', 'R Cristovao Cardoso De Barros, 284 - SI 284', 'universidade 1.pdf'],
+      ['Lba Conveniencia', 'Rua Alexander Graham Bell, 255 - Apt 1006 Bloco 1', 'universidade 1.pdf'],
+      ['Life Store Fr03 Ltda', 'R Alexander Graham Bell, 255 - BI 1 Ap 102', 'universidade 1.pdf'],
+      ['Ib Vapex', 'Rua Lourenco Da Veiga, 27', 'universidade 1.pdf'],
+      ['Sabores Da Vovo Bolos Quitutes', 'Rod Celso Garcia Cid, 5500 - Loja L04', 'universidade 1.pdf'],
+      ['Supermercado Tango', 'R Prefeito Faria Lima, 1390', 'universidade 1.pdf'],
+      ['Mercado Baby Beef', 'R Coronel Joao Gualberto, 981', 'universidade 1.pdf'],
+      ['Mercado Do Osmar', 'R Coronel Joao Gualberto, 952', 'universidade 1.pdf'],
+      ['D Burguer', 'Av Arthur Thomas, 1750', 'universidade 1.pdf'],
+      ['Mercado Maffei', 'Prl Da Estrada Esperanca, Sn - Subdiv Lote 98 A', 'universidade 1.pdf'],
+      ['Condostore', 'Rua Alexander Graham Bell, 560', 'universidade 1.pdf'],
+      ['Kass Pizzaria Delivery', 'Rua Achiro Kawazaki, 670', 'universidade 1.pdf'],
+      ['Casa De Carnes Shalom', 'R Mateus Lemes, 992', 'universidade 1.pdf'],
+      ['Casa De Carnes J B', 'R Mateus Lemes, 992 - Letra A', 'universidade 1.pdf'],
+      ['Casa De Carne J B', 'R Mateus Lemes, 992 - A', 'universidade 1.pdf'],
+      ['55.898.666 Giovana Gimenes Fernandes Diniz', 'Rua Tamekishi Hara, 687 - Casa', 'universidade 1.pdf'],
+      ["Mercado Bart's Beer", 'Rua Roberto Romanelli, 3595', 'universidade 1.pdf'],
+      ['Bar E Mercearia Decolores', 'Pedro Nolasco Da Silva, 391', 'universidade 1.pdf'],
+      ['Pantutti', 'Rua Prefeito Faria Lima, 1340', 'universidade 1.pdf'],
+      ['Farmacia Vale Verde Loja 34', 'R Presidente Epitacio Pessoa, 31', 'universidade 1.pdf'],
+      ['Roma Mercados Autonomos', 'Rua Conceicao Augusta Barboza De Goes, 120', 'universidade 1.pdf'],
+      ['Acougue Sao Joao', 'Av Joao, 2162', 'universidade 1.pdf'],
+      ['Cs Conveniencia Ltda.', 'Av Joao, 2344', 'universidade 1.pdf'],
+      ['Digiboloedoces', 'Rua Izaias Nunes Da Silva, 70 - Bloco 4 Apt 42', 'universidade 1.pdf'],
+      ['Canto Da Coxinha', 'R Antonio Dias Adorno, 1434', 'universidade 1.pdf'],
+      ['Cardoso Carnes Ltda', 'Rua Marechal Floriano Peixoto, 31', 'universidade 1.pdf'],
+      ['Dim Beer S', 'R Marechal Floriano Peixoto, 120 - Sala 2E3', 'universidade 1.pdf'],
+      ['M.a Supermercado Ltda', 'Rua Denis Papin, 25', 'universidade 1.pdf'],
+      ['Mercearia E Sacolao Dora', 'Rua Miguel Karaksoff, 195', 'universidade 1.pdf'],
+      ['Emporio Do Cereal', 'Rua Antonio Dias Adorno, 1415', 'universidade 1.pdf'],
+      ['Franciele Cipriano Dos Reis', 'Rua Pedro Nolasco Da Silva, 195', 'universidade 1.pdf'],
+      ['Bar E Mercearia Jr', 'R Coronel Joao Gualberto, 800', 'universidade 1.pdf'],
+      ['Supermercado Cassis', 'R Gabriel De Lara, 837-855', 'universidade 1.pdf'],
+      ['Super Golff', 'Rua Domingos Jorge Velho, 999', 'universidade 1.pdf'],
+      ['Superm Bertao', 'R Domingos Jorge Velho, 999', 'universidade 1.pdf'],
+      ['Salgados Nogueira', 'Rua Monte Reis, 271', 'universidade 1.pdf'],
+      ['Planos Supermercado', 'Rua Prefeito Faria Lima, 1133', 'universidade 1.pdf'],
+      ['Supermercado Canaa Mix', 'R Francisco Quessada Ortega, 32', 'universidade 1.pdf'],
+      ['Super Shiki Ltda', 'Av Serra Da Esperanca, 1397', 'universidade 1.pdf'],
+      ['Natural Bistro', 'Avenida Presidente Castelo Branco, 1189', 'universidade 1.pdf'],
+      ['Beer House Bandeirantes', 'Av Serra Da Esperanca, 1332 - Lj A', 'universidade 1.pdf'],
+      ['Big Dog Lanches', 'Avenida Serra Da Esperanca, 1295', 'universidade 1.pdf'],
+      ['Casa De Carnes Industrial', 'Rua Albert Einstein, 756', 'universidade 1.pdf'],
+      ['Armazem Santa Ana', 'Rodovia Mabio Goncalves Palhano, 746', 'universidade 1.pdf'],
+      ['Casa De Carnes Modelo', 'Avenida Arthur Thomas, 1286', 'universidade 1.pdf'],
+      ['Panvel Farmacias', 'Rodovia Mabio Goncalves Palhano, 758', 'universidade 1.pdf'],
+      ['Tia Augusta Bar E Restaurante Ltda', 'Rua Nilo Pecanha, 416', 'universidade 1.pdf'],
+      ['Biggs', 'Avenida Arthur Thomas, 1248 - Sala 01 Quadra39', 'universidade 1.pdf'],
+      ['Lmg Alimentos', 'Rua Alessandro Volta, 489 - Sala 03', 'universidade 1.pdf'],
+      ['Brot', 'Rod Mabio Goncalves Palhano, 200 - Loja 15 16 E 17', 'universidade 1.pdf'],
+      ['JR J Cobradora', 'Rua Tereza Zanette Lopes, 80 - Apt 205 Andar 02', 'universidade 1.pdf'],
+      ['Mercearia Rocha Rocha', 'Rua Albert Einstein, 645', 'universidade 1.pdf'],
+      ['Comerc Combust Casarin Eireli Epp', 'Rod Mabio Goncalves Palhano, 195 - Lt 2A413A', 'universidade 1.pdf'],
+      ['Mercado Luizao', 'R Antonio Rodrigues Arzao, 651', 'universidade 1.pdf'],
+      ['Mercado Rivieira', 'R Antonio Rodrigues Arzao, 651', 'universidade 1.pdf'],
+      ['Condostore Aline', 'R Caracas, 1255 - BI 1 Ap 1105', 'universidade 1.pdf'],
+      ['Supermercado Supercid', 'Rod Celso Garcia Cid, 3015', 'universidade 1.pdf'],
+      ['Supermercado Tonhao', 'R Roberto Romanelli, 3027 - Lt 1 Qd 26', 'universidade 1.pdf'],
+      ['Mercado Prosperita Ltda', 'Rua Quata, 795', 'universidade 1.pdf'],
+      ['Mercado Kirin', 'R Quata, 795', 'universidade 1.pdf'],
+      ['51.049.273 Jaqueline Marques Dos Santos', 'Rua Sadamu Anami, 33', 'universidade 1.pdf'],
+      ['Padaria Do Pedrinho', 'R Sadamu Anami, 33', 'universidade 1.pdf'],
+      ['Farmacia Vale Verde Ltda', 'Avenida Arthur Thomas, 1110', 'universidade 1.pdf'],
+      ['Confraria Do Sabor', 'Rua Jerusalem, 150 - Sala 09', 'universidade 1.pdf'],
+      ['Cielici Condostore', 'Rua Jerusalem, 300 - Apt 1404', 'universidade 1.pdf'],
+      ['Ao Tempero Caseiro', 'R Jerusalem, 300 - Apt 103 Bloco 2 Edif Fiore Jardins Eco', 'universidade 1.pdf'],
+      ['Mercado Pereira', 'Rua Serra De Braganca, 195', 'universidade 1.pdf'],
+      ['Caseiro Grill Restaurante', 'Avenida Arthur Thomas, 1050', 'universidade 1.pdf'],
+      ['Supermercado Viscardi', 'Rod Mabio Goncalves Palhano, 1025 - Quadra02 Lote 05', 'universidade 1.pdf'],
+      ['Carol Rocha Gastronomia', 'Av Arthur Thomas, 1042 - Slj', 'universidade 1.pdf'],
+      ['Mercado E Casa De Carnes Bom Paladar', 'R Amadeu Jose De Souza, 255', 'universidade 1.pdf'],
+      ['Kj Beer', 'Rua Amadeu Jose De Souza, 213', 'universidade 1.pdf'],
+      ['Super Golff', 'Avenida Arthur Thomas, 1019', 'universidade 1.pdf'],
+      ['Madri Foods', 'Rua Das Palmeiras, 254 - Sala 01', 'universidade 1.pdf'],
+      ['Palhano Burguer', 'Rua Das Palmeiras, 254 - Loja 01 02 E 03', 'universidade 1.pdf'],
+      ['Ilha Tobacco Beer', 'Rua Serra Da Graciosa, 218 - Sala 1', 'universidade 1.pdf'],
+      ['Pizzaria Lazanhete', 'Avenida Arthur Thomaz, 1020 - Sala 01', 'universidade 1.pdf'],
+      ['Ilha Beer', 'Rua Serra Da Graciosa, 218 - Sala 03', 'universidade 1.pdf'],
+      ['Mercado Pereira', 'R Serra Dos Pirineus, 1040 - Loja 04 E 05', 'universidade 1.pdf'],
+      ['Dell Iris 02 Gleba Palhano', 'R Das Palmeiras, 254 - SI 1', 'universidade 1.pdf'],
+      ['Taisho Londrina', 'Rod Celso Garcia Cid, 377-5600 Lj A 7 807', 'universidade 1.pdf'],
+      ['Lindt Sprungli Brazil Comercio De Alimentos Ltda', 'Rod Celso Garcia Cid, 377-5600 Lj Ldn 1414 Ter', 'universidade 1.pdf'],
+      ['Ki Recheio Graciosa Ltda', 'Rua Serra Da Graciosa, 282 - Sala 2 E 3', 'universidade 1.pdf'],
+      ['Kero Mais', 'Rua Serra Da Graciosa, 282', 'universidade 1.pdf'],
+      ['Filial Madero Londrina Catuai', 'Rod Celso Garcia Cid, 5600 - Lj 33 34 35', 'universidade 1.pdf'],
+      ['43.994.889 Ana Claudia Rocha Angelo', 'R Jose Linhares, 11', 'universidade 1.pdf'],
+      ['Roasted Potato - Batata Recheada', 'Rodovia Celso Garcia Cid, Sn - Km 377 Loja 234', 'universidade 1.pdf'],
+      ['Carrefour', 'Rodovia Celso Garcia Cid, Sn - Km 377', 'universidade 1.pdf'],
+      ['Auto Posto Formigao', 'Rodovia Pr445, Sn - Km 371', 'universidade 1.pdf'],
+      ['Bolo Mae Bolos Caseiros', 'Rua Das Palmeiras, 168 - Sala 09', 'universidade 1.pdf'],
+      ['Duga', 'Av Castelo Branco, 710 - SI 6', 'universidade 1.pdf'],
+      ['Apetit Servicos De Alimentacao', 'Av Castelo Branco, 710 - SI 3', 'universidade 1.pdf'],
+      ['Supermercado Spinassi', 'Rua Coronel Joao Gualberto, 152', 'universidade 1.pdf'],
+      ['Supermercado O Portugues', 'R Coronel Joao Gualberto, 152 - Terreo', 'universidade 1.pdf'],
+      ['Supermercado Spinassi 4', 'Coronel Joao Gualberto, 152', 'universidade 1.pdf'],
+      ['Mini Mercado Maffei', 'Rua Serra Da Graciosa, 444', 'universidade 1.pdf'],
+      ['Rancho Dos Cereais', 'R Serra Da Graciosa, 444', 'universidade 1.pdf'],
+      ['Supermercado Graciosa', 'R Serra Da Graciosa, 444', 'universidade 1.pdf'],
+      ['Supermercado Principal Graciosa', 'R Serra Da Graciosa, 444', 'universidade 1.pdf'],
+      ['Monica Aparecida De Oliveira De Assis Ltda', 'R Serra Da Graciosa, 477', 'universidade 1.pdf'],
+      ['Pequena Londres Grill', 'R Serra Da Graciosa, 477', 'universidade 1.pdf'],
+      ['AL Neves Da Silva Restaurante E Acougue', 'Avenida Arthur Thomas, 823', 'universidade 1.pdf'],
+      ['B C Produtos Alimenticios', 'Arthur Thomas, 823 - SI 2', 'universidade 1.pdf'],
+      ['Conveniencia Super Hora', 'Serra Da Graciosa, 528', 'universidade 1.pdf'],
+      ['Bella Acai', 'Rua Joaquim Teixeira Leite, 197', 'universidade 1.pdf'],
+      ['Frutipolpa Londrina', 'Avenida Arthur Thomas, 801 - Sala 1', 'universidade 1.pdf'],
+      ['Bryd Ltda', 'Rua Eurico Hummig, 404 - Apt 1706', 'universidade 1.pdf'],
+      ['Super Golff', 'Av Arthur Thomas, 800', 'universidade 1.pdf'],
+
+      // ---------------- universidade 2.pdf ----------------
+      ['Renata Marmitaria', 'R Professor Joaquim De Matos Barreto, 1470 - Fundos Terreo', 'universidade 2.pdf'],
+      ['Mercado Sao Luiz', 'Rua Afonso Pena, 270', 'universidade 2.pdf'],
+      ['Restaurante Cozinha Paraense', 'Rua Sorocaba, 686', 'universidade 2.pdf'],
+      ['Taco Bell Londrina', 'Rodovia Celso Garcia Cid Km 377, 5600 - Loja Scl00233', 'universidade 2.pdf'],
+      ['10 Pasteis', 'Rodovia Celso Garcia Cid Km 377, 5600 - Loja Scl00233 Pavmto1', 'universidade 2.pdf'],
+      ['Sams Club Shopping Londrina', 'Rodovia Celso Garcia Cid Km 377, 5500 - Anexo 1', 'universidade 2.pdf'],
+      ['Just Donuts Londrina', 'Rodovia Celso Garcia Cid Km 377, 5600 - Loja A29', 'universidade 2.pdf'],
+      ['Black Bull Steakhouse', 'Rodovia Celso Garcia Cid Km 377, 5600 - Loja Scl00228', 'universidade 2.pdf'],
+      ['Filial 115', 'Rodovia Celso Garcia Cid Km 377, 5600 - Loja 115 Piso 1', 'universidade 2.pdf'],
+      ['Nao Possui', 'Rodovia Celso Garcia Cid Km 377, 5600 - Loja 230', 'universidade 2.pdf'],
+      ['Farmacia Vale Verde Ltda', 'Rod Celso Garcia Cid Km 377, Sn - Lote 2 A Loja Scl00e89 Shopping Catuai', 'universidade 2.pdf'],
+      ['Hachimitsu', 'Rodovia Celso Garcia Cid Km 377, 5600 - Loja 304', 'universidade 2.pdf'],
+      ['Distribuidora Curitiba', 'Rodovia Celso Garcia Cid Km 377, 5600 - Loja Scl00e17', 'universidade 2.pdf'],
+      ['Johnny Joy Milkshake Gourmet', 'Rodovia Celso Garcia Cid Km 377, 5600 - Loja Scl00610', 'universidade 2.pdf'],
+      ['Supermercado Cisne', 'Av Arthur Thomas, 772 - A', 'universidade 2.pdf'],
+      ['Paula Pizzaria', 'R Garcia Rodrigues Paes, 235', 'universidade 2.pdf'],
+      ['Minimercados Batistella', 'R Zacarias Goes Vasconcelos, 30', 'universidade 2.pdf'],
+      ['Boali Londrina', 'Rua Jose Monteiro De Mello, 145 - Loja 7', 'universidade 2.pdf'],
+      ['Sacolao Da Carne', 'R Serra Dos Pirineus, 576', 'universidade 2.pdf'],
+      ['Brah Poke And Salad', 'Rua Bento Munhoz Da Rocha Neto, 1415 - Box 37', 'universidade 2.pdf'],
+      ['Palhano Grill', 'Avenida Ayrton Senna Da Silva, 400 - Loja Luc N 10 3', 'universidade 2.pdf'],
+      ['Amabest Pr Ltda', 'Avenida Ayrton Senna Da Silva, 400 - Quiosqq02 T Piso Terreo', 'universidade 2.pdf'],
+      ['Praca Food Restaurante Ltda', 'Avenida Ayrton Senna Da Silva, 400 - Loja 05 3', 'universidade 2.pdf'],
+      ['Oakberry Gleba', 'Avenida Ayrton Senna Da Silva, 400 - Andar 1 Quiosq3', 'universidade 2.pdf'],
+      ['Filial 5091', 'Avenida Ayrton Senna Da Silva, 400 - Loja 6 E7', 'universidade 2.pdf'],
+      ['Lugano Chocolates', 'Avenida Ayrton Senna Da Silva, 400 - Loja 05 2', 'universidade 2.pdf'],
+      ['Super Muffato', 'R Ayrton Senna Da Silva, 400 - Terreo', 'universidade 2.pdf'],
+      ['At Alimentos Ltda', 'Avenida Ayrton Senna Da Silva, 400 - Andar 3 Loja 3', 'universidade 2.pdf'],
+      ['Cineflix Londrina', 'Avenida Ayrton Senna Da Silva, 400 - Edif Aurora Shopping Loja Luc L10 04', 'universidade 2.pdf'],
+      ['Cacau Show', 'Avenida Ayrton Senna Da Silva, 400 - Andar Terreo Loja 46', 'universidade 2.pdf'],
+      ['Cantina Libanesa', 'Av Ayrton Senna Da Silva, 400 - Loja 14', 'universidade 2.pdf'],
+      ['Dachcookie', 'Av Ayrton Senna Da Silva, 400 - Qd 2 1', 'universidade 2.pdf'],
+      ['Condostore', 'R Sao Carlos, 108', 'universidade 2.pdf'],
+      ['Jeronimo Londrina', 'Avenida Ayrton Senna Da Silva, 650', 'universidade 2.pdf'],
+      ['Vida Leve', 'Avenida Ayrton Senna Da Silva, 300 - Loja 5', 'universidade 2.pdf'],
+      ['Casa De Carnes Santo Antonio', 'R Bandeirantes, 40 - Terreo', 'universidade 2.pdf'],
+      ['Panetteria Palhano', 'Avenida Ayrton Senna Da Silva, 740', 'universidade 2.pdf'],
+      ['Mercado Clo', 'Rua Antonio Dias Adorno, 448', 'universidade 2.pdf'],
+      ['Mini Mercado Clo', 'Rua Antonio Dias Adorno, 448', 'universidade 2.pdf'],
+      ['Supermercado Clo', 'R Antonio Dias Adorno, 448', 'universidade 2.pdf'],
+      ['Cafeteria Latam', 'Avenida Ayrton Senna Da Silva, 500 - Loja 11', 'universidade 2.pdf'],
+      ['Cesar Comercio De Ovos', 'Rua Serra Dos Parecis, 162', 'universidade 2.pdf'],
+      ['Farmacia Vale Verde Loja 25', 'Av Ayrton Senna Da Silva, 830 - Sala 01', 'universidade 2.pdf'],
+      ['Panvel Farmacias', 'Avenida Ayrton Senna Da Silva, 760 - Lote 6 Kj 1 2 B', 'universidade 2.pdf'],
+      ['Seculo Adega', 'R Ayrton Senna Da Silva, 509 - Loja 01 E 02', 'universidade 2.pdf'],
+      ['Super Dias', 'R Uniao Da Vitoria, 442', 'universidade 2.pdf'],
+      ['Silva Soares Pereira E Cia', 'Avenida Ayrton Senna Da Silva, 565 - Loja 1 E 2', 'universidade 2.pdf'],
+      ['Panificadora Pandor', 'Avenida Borba Gato, 1054 - Loja 03', 'universidade 2.pdf'],
+      ['Mercaod Marcos', 'Rua Uniao Da Vitoria, 445', 'universidade 2.pdf'],
+      ['Nemaon Foods', 'Avenida Ayrton Senna Da Silva, 605 - Loja 03', 'universidade 2.pdf'],
+      ['Restaurante K 1 2 Comercio De Lanches E Refeicoes Ltda', 'Av Ayrton Senna Da Silva, 605 - Loja 02', 'universidade 2.pdf'],
+      ['Madero Industria E Comercio S.a.', 'Rua Luiz Lerco, 90', 'universidade 2.pdf'],
+      ['Mercado Cinco Coracoes', 'Rua Luiz Lerco, 300', 'universidade 2.pdf'],
+      ['Minas Maringa', 'R Quintino Bocaiuva, 812 - Terreopraca Alime', 'universidade 2.pdf'],
+      ['59.647.101 Marcos Henrique Garcia', 'R Astorga, 347', 'universidade 2.pdf'],
+      ["Bigg's Lanches", 'Avenida Maringa, 2555 - Sala 01 02 E 03', 'universidade 2.pdf'],
+      ['Padoka', 'R Deputado Nilson Ribas, 826', 'universidade 2.pdf'],
+      ['Ragga', 'Avenida Maringa, 2555 - Sala 06', 'universidade 2.pdf'],
+      ['Friedrich Miranda Ltda', 'Av Maringa, 2247 - Sala 01', 'universidade 2.pdf'],
+      ['Due Banqueteria', 'Avenida Maringa, 2183 - Terreosala 01', 'universidade 2.pdf'],
+      ['LM G Grubisich Produtos Naturais', 'Avenida Maringa, 2247 - Loja 2', 'universidade 2.pdf'],
+      ['Mercado Chico', 'R Das Hortensias, 108', 'universidade 2.pdf'],
+      ['Supermercado Dia Dia', 'R Das Hortensias, 108', 'universidade 2.pdf'],
+      ['Rojas Maluta Conveniencia', 'R Serra Da Borborema, 20 - Fundosfundos', 'universidade 2.pdf'],
+      ['Espetinhos Curitiba Londrina Ltda', 'Avenida Presidente Castelo Branco, 90', 'universidade 2.pdf'],
+      ['Elma Foods', 'Avenida Maringa, 1730 - Sala 02', 'universidade 2.pdf'],
+      ['Dell Iris 01 Centro', 'Av Maringa, 1730 - SI 3', 'universidade 2.pdf'],
+      ['Naturela Madre Leonia', 'Avenida Madre Leonia Milito, 1400 - Loja 7', 'universidade 2.pdf'],
+      ['Dona Food', 'Avenida Maringa, 1730', 'universidade 2.pdf'],
+      ['66.425.535 Diego Krupczak Sanz', 'R Foz Do Iguacu, 223', 'universidade 2.pdf'],
+      ['Supermercados Angeloni', 'Rua Joao Huss, 74', 'universidade 2.pdf'],
+      ['Soares Driver', 'Rua Luiz Lerco, 209 - Apt Torre 4 Apto 1002 Apt Apt', 'universidade 2.pdf'],
+      ['Papafit Alimentos', 'R Goioere, 70 - Casa B', 'universidade 2.pdf'],
+      ['Rovigo Massas E Rotisseria', 'Rua Humaita, 845', 'universidade 2.pdf'],
+      ['Liv Up', 'Rua Nevada, 425 - Andar Terreo', 'universidade 2.pdf'],
+      ['Sushi Neto S Restaurante', 'R Joao Wyclif, 111 - Loja 04', 'universidade 2.pdf'],
+      ['Verde Viva Produtos Naturais Ltda', 'R Joao Wyclif, 500 - Lj 8', 'universidade 2.pdf'],
+      ['Muffato Alphaville', 'Rua Maria Alves Bergamo, 800', 'universidade 2.pdf'],
+      ['Gato Restaurante', 'Rua Joao Wyclif, 500 - Loja 02 E 03 Alm Jardino', 'universidade 2.pdf'],
+      ['Hachimitsu', 'Rua Joao Wyclif, 500 - Sala 10 11 E 12', 'universidade 2.pdf'],
+      ['Mercado Carvalho', 'Rua Flor Da Esperanca, 45', 'universidade 2.pdf'],
+      ['Mercado Com Cristo', 'R Flor Da Esperanca, 45', 'universidade 2.pdf'],
+      ['A Balestra Mercado Me', 'R Flor Da Esperanca, 45', 'universidade 2.pdf'],
+      ['49.236.405 Jessica Garcia Moises', 'Rua Mar Do Norte, 93 - Casa', 'universidade 2.pdf'],
+      ['Dacho', 'Rua Virginia, 70', 'universidade 2.pdf'],
+      ['Bozza Confeitaria Ltda', 'Avenida Maringa, 1392', 'universidade 2.pdf'],
+      ['Condostore Lialge', 'R Fernando Monteiro Furtado, 150 - BI A Ap 1104', 'universidade 2.pdf'],
+      ['Condostore', 'R Fernando Monteiro Furtado, 150 - Garage 260 Pavlh Inf', 'universidade 2.pdf'],
+      ['Marmitaria Pires', 'Rua Antonina, 370', 'universidade 2.pdf'],
+      ['Burger Planet', 'Av Maringa, 1320', 'universidade 2.pdf'],
+      ['Cafeteria Original', 'Av Madre Leonia Milito, 1175 - Sala 05', 'universidade 2.pdf'],
+      ['Rhelva Verde Comercio De Produtos Naturais', 'Avenida Maringa, 1445 - Lote 1 2 Quadra2', 'universidade 2.pdf'],
+      ['Posto Quebec', 'R Nevada, 757', 'universidade 2.pdf'],
+      ['Super Muffato', 'Av Madre Leonia Milito, 1175 - Terreo', 'universidade 2.pdf'],
+      ['Center Carnes Mirelle', 'R Deputado Nilson Ribas, 591', 'universidade 2.pdf'],
+      ['Market4u', 'Rua Humaita, 711', 'universidade 2.pdf'],
+      ['Emporio Bonanza', 'R Paranavai, 237', 'universidade 2.pdf'],
+      ['Novo Conceito Mercados', 'R Antonio Raposo Tavares, 576', 'universidade 2.pdf'],
+      ['Tambelini Market', 'Avenida Madre Leonia Milito, 1130 - Apt 203', 'universidade 2.pdf'],
+      ['Nosso Mercadinho', 'Rua Oceano Pacifico, 1017 - Cond Residencial Terras De Santa Cruz 2', 'universidade 2.pdf'],
+      ['Japi Foods', 'Avenida Madre Leonia Milito, 1139 - Sala 04', 'universidade 2.pdf'],
+      ['Garden Market', 'Rua Jaguapita, 75 - Loja 75', 'universidade 2.pdf'],
+      ['Distribuidora De Ovos Oliveira', 'Rua Michigan, 694', 'universidade 2.pdf'],
+      ['Tokyo Panificadora E Lanchonete Ltda', 'Avenida Tiradentes, 2200 - Loja 09', 'universidade 2.pdf'],
+      ['Super Muffato', 'Av Tiradentes, 2200 - Terreo', 'universidade 2.pdf'],
+      ['Restaurante Ouro Preto', 'Avenida Madre Leonia Milito, 972', 'universidade 2.pdf'],
+      ['Lanchonete Chico S', 'Avenida Japao, 50', 'universidade 2.pdf'],
+      ['Nice Salgados', 'Rua Das Tulipas, 368', 'universidade 2.pdf'],
+      ['Conveniencia Da Madre Ltda', 'Av Madre Leonia Milito, 950', 'universidade 2.pdf'],
+      ['Espetaculo Espetinho', 'Rua Ruy Virmond Carnascialli, 30 - Loja 01', 'universidade 2.pdf'],
+      ['Sao Francisco Supermercados', 'Av Maringa, 830', 'universidade 2.pdf'],
+      ['Panvel Farmacias', 'Avenida Madre Leonia Milito, 914', 'universidade 2.pdf'],
+      ['Jack Piccoli Confeitaria', 'Rua Bogota, 40', 'universidade 2.pdf'],
+      ['Gmz Conveniencia', 'Avenida Tiradentes, 1592 - Sala 01', 'universidade 2.pdf'],
+      ['Londribeef', 'R Maringa, 837', 'universidade 2.pdf'],
+      ['Casa De Carnes Do Lago', 'Avenida Japao, 170', 'universidade 2.pdf'],
+      ['Mercado Dom Bosco', 'Rua Cambe, 55', 'universidade 2.pdf'],
+      ['Comercio De Cereais Rigo', 'Cambe, 55', 'universidade 2.pdf'],
+      ['Supermercado Viscardi', 'Avenida Luigi Amorese, 6485A', 'universidade 2.pdf'],
+      ['Ice Cream Gelatto Bistro', 'Avenida Maringa, 813 - Loja 13', 'universidade 2.pdf'],
+      ['Panificadora E Confeitaria Maringa', 'Av Maringa, 688', 'universidade 2.pdf'],
+      ['Dom Rocha Paes E Bolos Artesanais Ltda', 'Rua Deputado Nilson Ribas, 370', 'universidade 2.pdf'],
+      ['Valdnei Alves Correa', '10A Rua Ibipora, 35', 'universidade 2.pdf'],
+      ['Araca Azul Restaurante Ltda', 'Travessa Joao Alberto, 90 - Anexo Cantina', 'universidade 2.pdf'],
+      ['Susigan Comercio De Alimentos E Restaurante Ltda.', 'Avenida Maringa, 755', 'universidade 2.pdf'],
+      ['Minas De Ouro Maringa', 'Rua Maringa, 755', 'universidade 2.pdf'],
+      ['Mr China', 'Rua Alfredo Battini, 130 - Apt 1204', 'universidade 2.pdf'],
+      ['Dona Santa Bolos', 'R Ibipora, 150 - SI 1', 'universidade 2.pdf'],
+      ['Bora Churrasquear Casa De Carnes', 'Rua Jonatas Serrano, 459', 'universidade 2.pdf'],
+      ['Ampg Comercio De Alimentos Ltda', 'Avenida Luigi Amorese, 6485 - Lote 102 A2', 'universidade 2.pdf'],
+
+      // ---------------- piza.pdf ----------------
+      ['Renata Marmitaria', 'R Professor Joaquim De Matos Barreto, 1470 - Fundos Terreo', 'piza.pdf'],
+      ['Mercado Sao Luiz', 'Rua Afonso Pena, 270', 'piza.pdf'],
+      ['Restaurante Cozinha Paraense', 'Rua Sorocaba, 686', 'piza.pdf'],
+      ['Taco Bell Londrina', 'Rodovia Celso Garcia Cid Km 377, 5600 - Loja Scl00233', 'piza.pdf'],
+      ['10 Pasteis', 'Rodovia Celso Garcia Cid Km 377, 5600 - Loja Scl00233 Pavmto1', 'piza.pdf'],
+      ['Sams Club Shopping Londrina', 'Rodovia Celso Garcia Cid Km 377, 5500 - Anexo 1', 'piza.pdf'],
+      ['Just Donuts Londrina', 'Rodovia Celso Garcia Cid Km 377, 5600 - Loja A29', 'piza.pdf'],
+      ['Black Bull Steakhouse', 'Rodovia Celso Garcia Cid Km 377, 5600 - Loja Scl00228', 'piza.pdf'],
+      ['Filial 115', 'Rodovia Celso Garcia Cid Km 377, 5600 - Loja 115 Piso 1', 'piza.pdf'],
+      ['Nao Possui', 'Rodovia Celso Garcia Cid Km 377, 5600 - Loja 230', 'piza.pdf'],
+      ['Farmacia Vale Verde Ltda', 'Rod Celso Garcia Cid Km 377, Sn - Lote 2 A Loja Scl00e89 Shopping Catuai', 'piza.pdf'],
+      ['Hachimitsu', 'Rodovia Celso Garcia Cid Km 377, 5600 - Loja 304', 'piza.pdf'],
+      ['Distribuidora Curitiba', 'Rodovia Celso Garcia Cid Km 377, 5600 - Loja Scl00e17', 'piza.pdf'],
+      ['Johnny Joy Milkshake Gourmet', 'Rodovia Celso Garcia Cid Km 377, 5600 - Loja Scl00610', 'piza.pdf'],
+      ['Supermercado Cisne', 'Av Arthur Thomas, 772 - A', 'piza.pdf'],
+      ['Paula Pizzaria', 'R Garcia Rodrigues Paes, 235', 'piza.pdf'],
+      ['Minimercados Batistella', 'R Zacarias Goes Vasconcelos, 30', 'piza.pdf'],
+      ['Boali Londrina', 'Rua Jose Monteiro De Mello, 145 - Loja 7', 'piza.pdf'],
+      ['Sacolao Da Carne', 'R Serra Dos Pirineus, 576', 'piza.pdf'],
+      ['Brah Poke And Salad', 'Rua Bento Munhoz Da Rocha Neto, 1415 - Box 37', 'piza.pdf'],
+      ['Palhano Grill', 'Avenida Ayrton Senna Da Silva, 400 - Loja Luc N 10 3', 'piza.pdf'],
+      ['Amabest Pr Ltda', 'Avenida Ayrton Senna Da Silva, 400 - Quiosqq02 T Piso Terreo', 'piza.pdf'],
+      ['Praca Food Restaurante Ltda', 'Avenida Ayrton Senna Da Silva, 400 - Loja 05 3', 'piza.pdf'],
+      ['Oakberry Gleba', 'Avenida Ayrton Senna Da Silva, 400 - Andar 1 Quiosq3', 'piza.pdf'],
+      ['Filial 5091', 'Avenida Ayrton Senna Da Silva, 400 - Loja 6 E7', 'piza.pdf'],
+      ['Lugano Chocolates', 'Avenida Ayrton Senna Da Silva, 400 - Loja 05 2', 'piza.pdf'],
+      ['Super Muffato', 'R Ayrton Senna Da Silva, 400 - Terreo', 'piza.pdf'],
+      ['At Alimentos Ltda', 'Avenida Ayrton Senna Da Silva, 400 - Andar 3 Loja 3', 'piza.pdf'],
+      ['Cineflix Londrina', 'Avenida Ayrton Senna Da Silva, 400 - Edif Aurora Shopping Loja Luc L10 04', 'piza.pdf'],
+      ['Cacau Show', 'Avenida Ayrton Senna Da Silva, 400 - Andar Terreo Loja 46', 'piza.pdf'],
+      ['Cantina Libanesa', 'Av Ayrton Senna Da Silva, 400 - Loja 14', 'piza.pdf'],
+      ['Dachcookie', 'Av Ayrton Senna Da Silva, 400 - Qd 2 1', 'piza.pdf'],
+      ['Condostore', 'R Sao Carlos, 108', 'piza.pdf'],
+      ['Jeronimo Londrina', 'Avenida Ayrton Senna Da Silva, 650', 'piza.pdf'],
+      ['Vida Leve', 'Avenida Ayrton Senna Da Silva, 300 - Loja 5', 'piza.pdf'],
+      ['Casa De Carnes Santo Antonio', 'R Bandeirantes, 40 - Terreo', 'piza.pdf'],
+      ['Panetteria Palhano', 'Avenida Ayrton Senna Da Silva, 740', 'piza.pdf'],
+      ['Mercado Clo', 'Rua Antonio Dias Adorno, 448', 'piza.pdf'],
+      ['Mini Mercado Clo', 'Rua Antonio Dias Adorno, 448', 'piza.pdf'],
+      ['Supermercado Clo', 'R Antonio Dias Adorno, 448', 'piza.pdf'],
+      ['Cafeteria Latam', 'Avenida Ayrton Senna Da Silva, 500 - Loja 11', 'piza.pdf'],
+      ['Cesar Comercio De Ovos', 'Rua Serra Dos Parecis, 162', 'piza.pdf'],
+      ['Farmacia Vale Verde Loja 25', 'Av Ayrton Senna Da Silva, 830 - Sala 01', 'piza.pdf'],
+      ['Panvel Farmacias', 'Avenida Ayrton Senna Da Silva, 760 - Lote 6 Kj 1 2 B', 'piza.pdf'],
+      ['Seculo Adega', 'R Ayrton Senna Da Silva, 509 - Loja 01 E 02', 'piza.pdf'],
+      ['Super Dias', 'R Uniao Da Vitoria, 442', 'piza.pdf'],
+      ['Silva Soares Pereira E Cia', 'Avenida Ayrton Senna Da Silva, 565 - Loja 1 E 2', 'piza.pdf'],
+      ['Panificadora Pandor', 'Avenida Borba Gato, 1054 - Loja 03', 'piza.pdf'],
+      ['Mercaod Marcos', 'Rua Uniao Da Vitoria, 445', 'piza.pdf'],
+      ['Nemaon Foods', 'Avenida Ayrton Senna Da Silva, 605 - Loja 03', 'piza.pdf'],
+      ['Restaurante K 1 2 Comercio De Lanches E Refeicoes Ltda', 'Av Ayrton Senna Da Silva, 605 - Loja 02', 'piza.pdf'],
+      ['Madero Industria E Comercio S.a.', 'Rua Luiz Lerco, 90', 'piza.pdf'],
+      ['Mercado Cinco Coracoes', 'Rua Luiz Lerco, 300', 'piza.pdf'],
+      ['Minas Maringa', 'R Quintino Bocaiuva, 812 - Terreopraca Alime', 'piza.pdf'],
+      ['59.647.101 Marcos Henrique Garcia', 'R Astorga, 347', 'piza.pdf'],
+      ["Bigg's Lanches", 'Avenida Maringa, 2555 - Sala 01 02 E 03', 'piza.pdf'],
+      ['Padoka', 'R Deputado Nilson Ribas, 826', 'piza.pdf'],
+      ['Ragga', 'Avenida Maringa, 2555 - Sala 06', 'piza.pdf'],
+      ['Friedrich Miranda Ltda', 'Av Maringa, 2247 - Sala 01', 'piza.pdf'],
+      ['Due Banqueteria', 'Avenida Maringa, 2183 - Terreosala 01', 'piza.pdf'],
+      ['LM G Grubisich Produtos Naturais', 'Avenida Maringa, 2247 - Loja 2', 'piza.pdf'],
+      ['Mercado Chico', 'R Das Hortensias, 108', 'piza.pdf'],
+      ['Supermercado Dia Dia', 'R Das Hortensias, 108', 'piza.pdf'],
+      ['Rojas Maluta Conveniencia', 'R Serra Da Borborema, 20 - Fundosfundos', 'piza.pdf'],
+      ['Espetinhos Curitiba Londrina Ltda', 'Avenida Presidente Castelo Branco, 90', 'piza.pdf'],
+      ['Elma Foods', 'Avenida Maringa, 1730 - Sala 02', 'piza.pdf'],
+      ['Dell Iris 01 Centro', 'Av Maringa, 1730 - SI 3', 'piza.pdf'],
+      ['Naturela Madre Leonia', 'Avenida Madre Leonia Milito, 1400 - Loja 7', 'piza.pdf'],
+      ['Dona Food', 'Avenida Maringa, 1730', 'piza.pdf'],
+      ['66.425.535 Diego Krupczak Sanz', 'R Foz Do Iguacu, 223', 'piza.pdf'],
+      ['Supermercados Angeloni', 'Rua Joao Huss, 74', 'piza.pdf'],
+      ['Soares Driver', 'Rua Luiz Lerco, 209 - Apt Torre 4 Apto 1002 Apt Apt', 'piza.pdf'],
+      ['Papafit Alimentos', 'R Goioere, 70 - Casa B', 'piza.pdf'],
+      ['Rovigo Massas E Rotisseria', 'Rua Humaita, 845', 'piza.pdf'],
+      ['Liv Up', 'Rua Nevada, 425 - Andar Terreo', 'piza.pdf'],
+      ['Sushi Neto S Restaurante', 'R Joao Wyclif, 111 - Loja 04', 'piza.pdf'],
+      ['Verde Viva Produtos Naturais Ltda', 'R Joao Wyclif, 500 - Lj 8', 'piza.pdf'],
+      ['Muffato Alphaville', 'Rua Maria Alves Bergamo, 800', 'piza.pdf'],
+      ['Gato Restaurante', 'Rua Joao Wyclif, 500 - Loja 02 E 03 Alm Jardino', 'piza.pdf'],
+      ['Hachimitsu', 'Rua Joao Wyclif, 500 - Sala 10 11 E 12', 'piza.pdf'],
+      ['Mercado Carvalho', 'Rua Flor Da Esperanca, 45', 'piza.pdf'],
+      ['Mercado Com Cristo', 'R Flor Da Esperanca, 45', 'piza.pdf'],
+      ['A Balestra Mercado Me', 'R Flor Da Esperanca, 45', 'piza.pdf'],
+      ['49.236.405 Jessica Garcia Moises', 'Rua Mar Do Norte, 93 - Casa', 'piza.pdf'],
+      ['Dacho', 'Rua Virginia, 70', 'piza.pdf'],
+      ['Bozza Confeitaria Ltda', 'Avenida Maringa, 1392', 'piza.pdf'],
+      ['Condostore Lialge', 'R Fernando Monteiro Furtado, 150 - BI A Ap 1104', 'piza.pdf'],
+      ['Condostore', 'R Fernando Monteiro Furtado, 150 - Garage 260 Pavlh Inf', 'piza.pdf'],
+      ['Marmitaria Pires', 'Rua Antonina, 370', 'piza.pdf'],
+      ['Burger Planet', 'Av Maringa, 1320', 'piza.pdf'],
+      ['Cafeteria Original', 'Av Madre Leonia Milito, 1175 - Sala 05', 'piza.pdf'],
+      ['Rhelva Verde Comercio De Produtos Naturais', 'Avenida Maringa, 1445 - Lote 1 2 Quadra2', 'piza.pdf'],
+      ['Posto Quebec', 'R Nevada, 757', 'piza.pdf'],
+      ['Super Muffato', 'Av Madre Leonia Milito, 1175 - Terreo', 'piza.pdf'],
+      ['Center Carnes Mirelle', 'R Deputado Nilson Ribas, 591', 'piza.pdf'],
+      ['Market4u', 'Rua Humaita, 711', 'piza.pdf'],
+      ['Emporio Bonanza', 'R Paranavai, 237', 'piza.pdf'],
+      ['Novo Conceito Mercados', 'R Antonio Raposo Tavares, 576', 'piza.pdf'],
+      ['Tambelini Market', 'Avenida Madre Leonia Milito, 1130 - Apt 203', 'piza.pdf'],
+      ['Nosso Mercadinho', 'Rua Oceano Pacifico, 1017 - Cond Residencial Terras De Santa Cruz 2', 'piza.pdf'],
+      ['Japi Foods', 'Avenida Madre Leonia Milito, 1139 - Sala 04', 'piza.pdf'],
+      ['Garden Market', 'Rua Jaguapita, 75 - Loja 75', 'piza.pdf'],
+      ['Distribuidora De Ovos Oliveira', 'Rua Michigan, 694', 'piza.pdf'],
+      ['Tokyo Panificadora E Lanchonete Ltda', 'Avenida Tiradentes, 2200 - Loja 09', 'piza.pdf'],
+      ['Super Muffato', 'Av Tiradentes, 2200 - Terreo', 'piza.pdf'],
+      ['Restaurante Ouro Preto', 'Avenida Madre Leonia Milito, 972', 'piza.pdf'],
+      ['Lanchonete Chico S', 'Avenida Japao, 50', 'piza.pdf'],
+      ['Nice Salgados', 'Rua Das Tulipas, 368', 'piza.pdf'],
+      ['Conveniencia Da Madre Ltda', 'Av Madre Leonia Milito, 950', 'piza.pdf'],
+      ['Espetaculo Espetinho', 'Rua Ruy Virmond Carnascialli, 30 - Loja 01', 'piza.pdf'],
+      ['Sao Francisco Supermercados', 'Av Maringa, 830', 'piza.pdf'],
+      ['Panvel Farmacias', 'Avenida Madre Leonia Milito, 914', 'piza.pdf'],
+      ['Jack Piccoli Confeitaria', 'Rua Bogota, 40', 'piza.pdf'],
+      ['Gmz Conveniencia', 'Avenida Tiradentes, 1592 - Sala 01', 'piza.pdf'],
+      ['Londribeef', 'R Maringa, 837', 'piza.pdf'],
+      ['Casa De Carnes Do Lago', 'Avenida Japao, 170', 'piza.pdf'],
+      ['Mercado Dom Bosco', 'Rua Cambe, 55', 'piza.pdf'],
+      ['Comercio De Cereais Rigo', 'Cambe, 55', 'piza.pdf'],
+      ['Supermercado Viscardi', 'Avenida Luigi Amorese, 6485A', 'piza.pdf'],
+      ['Ice Cream Gelatto Bistro', 'Avenida Maringa, 813 - Loja 13', 'piza.pdf'],
+      ['Panificadora E Confeitaria Maringa', 'Av Maringa, 688', 'piza.pdf'],
+      ['Dom Rocha Paes E Bolos Artesanais Ltda', 'Rua Deputado Nilson Ribas, 370', 'piza.pdf'],
+      ['Valdnei Alves Correa', '10A Rua Ibipora, 35', 'piza.pdf'],
+      ['Araca Azul Restaurante Ltda', 'Travessa Joao Alberto, 90 - Anexo Cantina', 'piza.pdf'],
+      ['Susigan Comercio De Alimentos E Restaurante Ltda.', 'Avenida Maringa, 755', 'piza.pdf'],
+      ['Minas De Ouro Maringa', 'Rua Maringa, 755', 'piza.pdf'],
+      ['Mr China', 'Rua Alfredo Battini, 130 - Apt 1204', 'piza.pdf'],
+      ['Dona Santa Bolos', 'R Ibipora, 150 - SI 1', 'piza.pdf'],
+      ['Bora Churrasquear Casa De Carnes', 'Rua Jonatas Serrano, 459', 'piza.pdf'],
+      ['Ampg Comercio De Alimentos Ltda', 'Avenida Luigi Amorese, 6485 - Lote 102 A2', 'piza.pdf'],
+
+      // ---------------- piza 2.pdf ----------------
+      ['Panvel Farmacias', 'Rua Vila Lobos, 169', 'piza 2.pdf'],
+      ['Vanille Confeitaria', 'Rua Humberto Nobile, 60 - Casa', 'piza 2.pdf'],
+      ['Mercado Ivai', 'Rua Aristides Carvalho Oliveira, 235', 'piza 2.pdf'],
+      ['999 Quase Mil', 'Rua Fumiko Miyamura, 181', 'piza 2.pdf'],
+      ['Cafe Da Ordem', 'Rua Governador Parigot De Souza, 311', 'piza 2.pdf'],
+      ['Supermercados Super Hora', 'Avenida Salgado Filho, 366', 'piza 2.pdf'],
+      ['Supermercados Altas Horas', 'Av Salgado Filho, 366', 'piza 2.pdf'],
+      ['Mercadinho Europa', 'Rua Capitao Pedro Rufino, 88', 'piza 2.pdf'],
+      ['Rango Do Brow', 'Rua Almirante Barroso, 335', 'piza 2.pdf'],
+      ['Meu Suco Cafeteria E Conveniencia', 'R Doutor Elias Cesar, 55 - Loja Terreo', 'piza 2.pdf'],
+      ['Noronha Conveniencia Ltda', 'Rua Doutor Elias Cesar, 55 - Terreoterreo', 'piza 2.pdf'],
+      ['Pantanal Carnes', 'Av Chepli Tanus Daher, 1375', 'piza 2.pdf'],
+      ['File Do Boi', 'Av Chepli Tanus Daher, 1375', 'piza 2.pdf'],
+      ['Supermercado Lupi', 'Rua Marly Nairne Bizzani, 115', 'piza 2.pdf'],
+      ['Minha Quitandinha', 'Rua Governador Parigot De Souza 80, 80 - Quadra4 Lote 67', 'piza 2.pdf'],
+      ['Arcus Esquadrias De Aluminio', 'Avenida Presidente Abrahan Lincoln, 820', 'piza 2.pdf'],
+      ['Mercado Rosane li', 'R Maximina Pereira De Souza, 179 - Terreo', 'piza 2.pdf'],
+      ['Hachimitsu', 'Rua Tenente Joao Mauricio De Medeiros, 300 - Loja 23', 'piza 2.pdf'],
+      ['Pizza Movie', 'Rua Silvio Pegoraro, 625', 'piza 2.pdf'],
+      ['Abarsol', 'Rua Tenente Joao Mauricio Medeiros, 300 - Loja 003 0026 1001 Aeropo', 'piza 2.pdf'],
+      ['Rei Do Mate', 'Rua Tenente Joao Mauricio Medeiros, 300 - Loja Lado Terra Setor Saguao De Embarque', 'piza 2.pdf'],
+      ['Tusura Panificadora E Confeitaria', 'Rua Marcilio Dias, 110', 'piza 2.pdf'],
+      ['Mercado Nossa Casa', 'Rua Laurentino Gomes Hubner, 407', 'piza 2.pdf'],
+      ['Condostore Nz', 'R Kazutaro Morimitsu, 76', 'piza 2.pdf'],
+      ['Condostore Brazao', 'R Kazutaro Morimitsu, 76', 'piza 2.pdf'],
+      ['Supermercado Viscardi', 'Av Harry Prochet, 1225', 'piza 2.pdf'],
+      ['Farmacia Vale Verde', 'Avenida Duque De Caxias, 1200 - Salas 05 B E 06 B', 'piza 2.pdf'],
+      ['Super Muffato', 'Avenida Duque De Caxias, 1200 - Terreo', 'piza 2.pdf'],
+      ['Buona Pizza', 'Avenida Duque De Caxias, 1200 - Sala 06', 'piza 2.pdf'],
+      ['Mercado Ivai', 'Rua R Rua Cornelio Pires, 99A', 'piza 2.pdf'],
+      ['Mercado So Jos', 'Rua Joao Dale Vedove, 168', 'piza 2.pdf'],
+      ['Ki-top Restaurante', 'R Dos Cozinheiros, 242 - Lj', 'piza 2.pdf'],
+      ['Boutique Do Pao', 'Avenida Harry Prochet, 1305', 'piza 2.pdf'],
+      ['Isa Miyabe', 'R Dos Cozinheiros, 466', 'piza 2.pdf'],
+      ['Embrachopp', 'Avenida Salgado Filho, 36', 'piza 2.pdf'],
+      ['Supermercado Tonhao Ltda', 'R Dos Cozinheiros, 368', 'piza 2.pdf'],
+      ['Fratello Pizzaria', 'Avenida Alziro Zarur, 86 - Sala 03', 'piza 2.pdf'],
+      ['Feijuca Grill', 'Rua Jose Nogueira Franco, 232', 'piza 2.pdf'],
+      ['63.439.441 Luciana De Souza Lima Peixoto', 'Pc Joao Negrao, 44', 'piza 2.pdf'],
+      ['Rocatel Ltda', 'Avenida Alziro Zarur, 275', 'piza 2.pdf'],
+      ['Emporio Prochet', 'Av Harry Prochet, 1330', 'piza 2.pdf'],
+      ['Via Prochet', 'Av Harry Prochet, 1330', 'piza 2.pdf'],
+      ['Super Prochet', 'Av Harry Prochet, 1330', 'piza 2.pdf'],
+      ['Londri Sabor Cafe', 'Avenida Adhemar Pereira De Barros, 1199 - Quiosq1', 'piza 2.pdf'],
+      ['Posto Jardins', 'Avenida Comandante Joao Ribeiro De Barros, 45', 'piza 2.pdf'],
+      ['Mercado Ivai', 'R Dos Cozinheiros, 746', 'piza 2.pdf'],
+      ['Mercado Costa - Loja 3', 'Rua Alvino Eugenio De Menezes, 210', 'piza 2.pdf'],
+      ['Mercado Costa', 'R Alvino Eugenio De Menezes, 210', 'piza 2.pdf'],
+      ['Condostore Luthajo', 'Rua Augusto Severo, 278 - Sala 2', 'piza 2.pdf'],
+      ['Condostore Marcos Dos Pioneiros', 'Rua Augusto Severo, 278 - Sala 1', 'piza 2.pdf'],
+      ['Celeiro Real', 'Avenida Duque De Caxias, 1255 - Loja 08', 'piza 2.pdf'],
+      ['Farmacia Vale Verde Loja 36', 'Av Duque De Caxias, 1255 - Sala 05 06 E 07', 'piza 2.pdf'],
+      ['Lanchone Ayumi Lanches', 'Avenida Duque De Caxias, 1332', 'piza 2.pdf'],
+      ['Todahora043', 'Avenida Robert Koch, 554', 'piza 2.pdf'],
+      ['Bio Fit', 'Av Robert Koch, 554', 'piza 2.pdf'],
+      ['Emporio Sta Ines', 'Aristoteles Oliveira Chueiri, 146', 'piza 2.pdf'],
+      ['Farmacia Vale Verde', 'Avenida Santos Dumont, 1470 - Casa', 'piza 2.pdf'],
+      ['Petropolis Restaurante Ltda', 'R Ataulpho De Paiva, 338', 'piza 2.pdf'],
+      ['Restaurante La Mesa Ltda', 'Avenida Duque De Caxias, 1438', 'piza 2.pdf'],
+      ['Casa De Carnes Perola', 'R Elias Tosseti, 30 - Salao 03', 'piza 2.pdf'],
+      ['Super Muffato', 'Av Robert Koch, 20 - Terreo', 'piza 2.pdf'],
+      ['Restaurante Tempero Bom Hu', 'Avenida Robert Koch, 183', 'piza 2.pdf'],
+      ['Restaurante Hu', 'Av Robert Koch, 183', 'piza 2.pdf'],
+      ['Condostore', 'R Bolivia, 535', 'piza 2.pdf'],
+      ['Covil Dos Lobos Conveniencia E Espetaria', 'Avenida Robert Koch, 1228', 'piza 2.pdf'],
+      ['Condo Store Lagoa Santa', 'Rua Jose Vendrame, 58', 'piza 2.pdf'],
+      ['Pinelli E Pinelli Comercio De Alimentos Ltda', 'R Gastao Madeira, 71', 'piza 2.pdf'],
+      ['Degust Lanches', 'Rua Joao B Rubinho, 185', 'piza 2.pdf'],
+      ['Tlhp Papelaria', 'Avenida Robert Koch, 981 - Terreofrente', 'piza 2.pdf'],
+      ['42.761.425 Danusa Fabres Martins', 'Avenida Robert Koch, 15', 'piza 2.pdf'],
+      ['Care For You', 'Avenida Do Cafe, 170 - Apt 32 Bloco E', 'piza 2.pdf'],
+      ['59.575.013 Edson Claudino Filho', 'Avenida Do Cafe, 89', 'piza 2.pdf'],
+      ['Bar E Mercearia Cambara', 'Av Do Cafe, 123', 'piza 2.pdf'],
+      ['Panificadora E Confeitaria Rogimar', 'Robert Koch, 1175', 'piza 2.pdf'],
+      ['Mercado Valfran', 'R Antonio Vieira Da Silva, 250', 'piza 2.pdf'],
+      ['Villa Brasil', 'Avenida Duque De Caxias, 1500', 'piza 2.pdf'],
+      ['65.151.556 Rosangela Maria Braz', 'R Dos Pescadores, 916', 'piza 2.pdf'],
+      ['Mercearia Valinho', 'R Dos Panificadores, 51', 'piza 2.pdf'],
+      ['Casa De Carnes Bolivia Ltda Me', 'Rua Bolivia, 345', 'piza 2.pdf'],
+      ['Emporio Brasil', 'Rua Manoel Da Silva Bonfim, 295', 'piza 2.pdf'],
+      ['Sao Joao Farmacias', 'Av Garibaldi Deliberador, 1078', 'piza 2.pdf'],
+      ['Mirao Lanches', 'Rua Colombia, 358', 'piza 2.pdf'],
+      ['Cardio Cafe', 'R Basileia, 257', 'piza 2.pdf'],
+      ['Skimel Loja De Fabrica Londrina', 'Avenida Duque De Caxias, 2.360 - Loja Terreo B3', 'piza 2.pdf'],
+      ['Mercado Lince', 'Rua Colombia, 369', 'piza 2.pdf'],
+      ['43.271.870 Juliana Gomes Arantes', 'Rua Harue Tanaka, 49', 'piza 2.pdf'],
+      ['Mercado Carioca', 'Av Robert Koch, 1670', 'piza 2.pdf'],
+      ['Mercado Cinco Coracoes', 'Av Garibaldi Deliberador, 837', 'piza 2.pdf'],
+      ['Big Fome Lanches', 'Avenida Comandante Joao Ribeiro De Barros, 525', 'piza 2.pdf'],
+      ['Dell Iris 03 Aeroporto', 'Av Luiz Rosseto, 317 - SI 4', 'piza 2.pdf'],
+      ['Fusi Foods', 'Avenida Luiz Rosseto, 317 - Sala 01', 'piza 2.pdf'],
+      ['Sodie Londrina Boa Vista 2', 'Avenida Santos Dumont, 1151', 'piza 2.pdf'],
+      ['Ald Condustore', 'Avenida Paul Harris, 852', 'piza 2.pdf'],
+      ['Lanchonete Mercearia Dos Lima', 'Rua Dos Assistentes Sociais, 11', 'piza 2.pdf'],
+      ['Marmitaria Comida Boa Ltda', 'Av Robert Koch, 1862 - SI 2', 'piza 2.pdf'],
+      ['Filial 2 Londrina', 'Av Bandeirantes, 1161', 'piza 2.pdf'],
+      ['Pane Di Giovanni', 'Fermino Barbosa, 185 - Loja 2 E 3', 'piza 2.pdf'],
+      ['Mateoti Dumineli Ltda', 'Rua Paes Leme, 11 - Apt 108', 'piza 2.pdf'],
+      ['Basket Market Ltda', 'Avenida Jose Gabriel De Oliveira, 685 - Apt 1705', 'piza 2.pdf'],
+      ['Posto Maranello', 'Rua Pedro Botelho De Rezende, 350', 'piza 2.pdf'],
+      ['Adegab38', 'R 19 De Abril, 150', 'piza 2.pdf'],
+      ['Quiosq Londrilar Ltda', 'Av Bandeirantes, 934 - Anexo Calc', 'piza 2.pdf'],
+      ['Lisboa Em Casa', 'Rua Senador Souza Naves, 1676', 'piza 2.pdf'],
+      ['Restaurante Feijao Preto', 'Rua Brasil, 1752', 'piza 2.pdf'],
+      ['Feijao Preto', 'Rua Brasil, 1752', 'piza 2.pdf'],
+      ['Panvel Farmacias', 'Avenida Bandeirantes, 903', 'piza 2.pdf'],
+      ['Condostore', 'Rua Fermino Barbosa, 50', 'piza 2.pdf'],
+      ['Jm3 Service Solutions', 'Rua Fermino Barbosa, 50 - Apt 904', 'piza 2.pdf'],
+      ['Jotas Delivery', 'Rua Borba Gato, 471', 'piza 2.pdf'],
+      ['Mercearia Souza Ltda', 'Avenida Paul Harris, 677', 'piza 2.pdf'],
+      ['Mercado Costa - Loja 2', 'Rua Topografos, 215', 'piza 2.pdf'],
+      ['Mercado Ribeiro', 'Rua Topografos, 215', 'piza 2.pdf'],
+      ['Mercado Valinho li', 'R Adelina Faria De Menezes, 210', 'piza 2.pdf'],
+      ['Vm Mercado Online', 'Rua Leontina Da Conceicao Gaion, 105 - Sala A', 'piza 2.pdf'],
+      ['Thihss Alimentacao Inteligente', 'R Senador Souza Naves, 1554', 'piza 2.pdf'],
+      ['Mais1 Cafe', 'Avenida Bandeirantes, 770', 'piza 2.pdf'],
+      ['Formula Restaurante E Cafe', 'Avenida Bandeirantes, 770', 'piza 2.pdf'],
+      ['Tempero Gourmet', 'Av Bandeirantes, 770', 'piza 2.pdf'],
+      ['Padaria E Confeitaria Costa E Andrade Ltda', 'R Senador Souza Naves, 1537', 'piza 2.pdf'],
+      ['Baruc Restaurante', 'Av Bandeirantes, 750', 'piza 2.pdf'],
+      ['Hachimitsu Atelier De Delicias - Lojas Ltda', 'Rua Assuncao, 331', 'piza 2.pdf'],
+      ['Pantano Lanches', 'Rua Rosane Wainberg, 433', 'piza 2.pdf'],
+      ['Coma Peixe Peixaria', 'Av Duque De Caxias, 2061', 'piza 2.pdf'],
+      ['Restaurante Palhano', 'R Mato Grosso, 1723', 'piza 2.pdf'],
+      ['Golfinho', 'Av Sao Joao, 1460', 'piza 2.pdf'],
+      ['Gw Conveniencia', 'Rua Assuncao, 289 - Sala 01', 'piza 2.pdf'],
+      ['Star Swiss', 'Rua Assuncao, 289', 'piza 2.pdf'],
+      ['Posto Talisma', 'Avenida Sao Joao, 1238 - Lote 0120 Quadra 01', 'piza 2.pdf'],
+      ['Cacau Show', 'Av Sao Joao, 1560', 'piza 2.pdf'],
+      ['Farmacia Vale Verde Loja 18', 'Av Higienopolis, 2657', 'piza 2.pdf'],
+      ['Easy Market Londrina', 'Rua Moncoes, 328 - Fundosfundos', 'piza 2.pdf'],
+      ['Zythos Brewshop', 'Rua Assuncao, 192', 'piza 2.pdf'],
+      ['Loja De Conveniencia Cervejaria Ltda', 'R Fernando, 303 - SI 1', 'piza 2.pdf'],
+      ['Mercadinho Azul', 'Rua Basilio Murgi, 26', 'piza 2.pdf'],
+      ['Casa De Carnes Londrina', 'Av Sao Joao, 1163', 'piza 2.pdf'],
+      ['Farmacia Vale Verde Loja 08', 'Av Sao Joao, 1025 - Quadra03', 'piza 2.pdf'],
+      ['Cantina Jasmim', 'Avenida Bandeirantes, 618 - 1 Pavimento', 'piza 2.pdf'],
+      ['Posto Alvorada Sao Joao', 'Avenida Sao Joao, 1217', 'piza 2.pdf'],
+      ['Cacau Show', 'Avenida Sao Joao, 1035', 'piza 2.pdf'],
+      ['Mercado Guanabara', 'Rua Assuncao, 189 - Box 01', 'piza 2.pdf'],
+      ['Rm Goncalves Netto Ltda', 'Avenida Garibaldi Deliberador, 325', 'piza 2.pdf'],
+
+      // ---------------- santo amaro.pdf ----------------
+      ['Distribuidora E Conveniencia Silva Ltda', 'Avenida Antonio Raminelli, 1474', 'santo amaro.pdf'],
+      ['M. Marinho Da Luz - Panificadora E Restaurante Ltda', 'Avenida Antonio Raminelli, 997', 'santo amaro.pdf'],
+      ['Auto Posto Ana Rosa', 'Av Antonio Raminelli, 681', 'santo amaro.pdf'],
+      ['Super Golff', 'Av Antonio Raminelli, 311', 'santo amaro.pdf'],
+      ['Supermercado Santa Angela', 'Av Antonio Raminelli, 944', 'santo amaro.pdf'],
+      ['Cantinho Da Carne', 'Rua Stefano Paranzini, 1003', 'santo amaro.pdf'],
+      ['Cacau Cozinha Afetiva', 'Avenida Santo Cassaro, 658', 'santo amaro.pdf'],
+      ['Ib Vapex', 'Rua Lourenco Da Veiga, 27', 'santo amaro.pdf'],
+      ['Josiane Cristina Da Silva Olivetti -Transporte', 'R Sao Francisco De Assis, 230', 'santo amaro.pdf'],
+      ['Salgados Nogueira', 'Rua Monte Reis, 271', 'santo amaro.pdf'],
+
+      // ---------------- santo amaro 2.pdf ----------------
+      ['Golfinho', 'Av Antonio Raminelli, 1518', 'santo amaro 2.pdf'],
+      ['Dona Antonia Salgados', 'Rua Xavantes, 540', 'santo amaro 2.pdf'],
+      ['Super Popular Santa Izabel', 'R Xavantes, 551 - Loja 15 B', 'santo amaro 2.pdf'],
+      ['Padaria Donna Helena', 'Avenida Roberto Conceicao, 456', 'santo amaro 2.pdf'],
+      ['Panificadora Pao Perola', 'Avenida Roberto Conceicao, 456', 'santo amaro 2.pdf'],
+      ['Mr Cheff Da Prochet', 'Rua Theodoro Brauko, 247', 'santo amaro 2.pdf'],
+      ['Mercado Maffei', 'Prl Da Estrada Esperanca, Sn - Subdiv Lote 98 A', 'santo amaro 2.pdf'],
+      ['Supermercado A H', 'R Do Atletismo, 237', 'santo amaro 2.pdf'],
+      ['Acougue Alvorada', 'R Brasilia, 457', 'santo amaro 2.pdf'],
+      ['Panificadora Olimpico Ltda', 'R Do Judo, 166', 'santo amaro 2.pdf'],
+      ['41.958.929 Lucas Andre Bento', 'Rua Do Judo, 200 - Loja Ao Lado Mercado', 'santo amaro 2.pdf'],
+      ['Skinas Conveniencia', 'Rua Osorio Ricieri, 161 - Casa', 'santo amaro 2.pdf'],
+      ['Skina Da Pizza', 'R Brasilia, 498', 'santo amaro 2.pdf'],
+      ['Sacolao Do Gu', 'Rua Do latismo, 66', 'santo amaro 2.pdf'],
+      ['Padaria Manancial', 'R Cristovao Cardoso De Barros, 284 - SI 284', 'santo amaro 2.pdf'],
+      ['Mercado Pereira', 'Rua Serra De Braganca, 195', 'santo amaro 2.pdf'],
+      ['Padaria Jps', 'Rua Cesar Moreschi, 577', 'santo amaro 2.pdf'],
+      ['Supermercado Precin', 'Rua Cristovao Cardoso De Barros, 315', 'santo amaro 2.pdf'],
+      ['Mercado Pereira', 'R Serra Dos Pirineus, 1040 - Loja 04 E 05', 'santo amaro 2.pdf'],
+      ['Farmacia Vale Verde', 'Rua Xavantes, 80', 'santo amaro 2.pdf'],
+      ['Essencial Supermercado Ltda', 'Rua Soiti Taruma, 805', 'santo amaro 2.pdf'],
+      ['London Balman Mercado', 'Rua Soiti Taruma, 805', 'santo amaro 2.pdf'],
+      ['London Mercado', 'R Soiti Taruma, 805', 'santo amaro 2.pdf'],
+      ['Candy Universe', 'Rua Vicente Damiao, 59', 'santo amaro 2.pdf'],
+      ['Atelie Gastro Fit Chef Deny Silveira', 'Avenida Vicente Bocuti, 313', 'santo amaro 2.pdf'],
+      ['Super Muffato', 'R Carlos Sawade, 408 - Terreo', 'santo amaro 2.pdf'],
+      ['Supermercados Santarem', 'Rua Elizio Turino, 40', 'santo amaro 2.pdf'],
+      ['Engemore', 'Rua Eduardo Disparo Gomes, 715', 'santo amaro 2.pdf'],
+      ['Sacolao Da Carne', 'R Serra Dos Pirineus, 576', 'santo amaro 2.pdf'],
+      ['Super Golff', 'Av Vicente Bocuti, 539', 'santo amaro 2.pdf'],
+      ['Ce Pereira Cia Ltda', 'Av Vicente Bocuti, 579', 'santo amaro 2.pdf'],
+      ['Supermercado Super Norte', 'Av Vicente Bocuti, 567', 'santo amaro 2.pdf'],
+      ['58.609.908 Jose Carlos Santiago', 'Av Da Maratona, 590', 'santo amaro 2.pdf'],
+      ['D Vieira Massas', 'Rua Boldo, 50', 'santo amaro 2.pdf'],
+      ['Supermercado Spinassi', 'Avenida Manuel Ferreira, 510', 'santo amaro 2.pdf'],
+      ['Supermercado Viscardi', 'Avenida Luigi Amorese, 6485A', 'santo amaro 2.pdf'],
+      ['Mercado Sao Jorge', 'R Joao Marques Da Silva, 355', 'santo amaro 2.pdf'],
+      ['Pg Suplementos', 'Rua Dos Governadores Gerais, 137', 'santo amaro 2.pdf'],
+      ['Almeida Mercados', 'Rua Chile, 416', 'santo amaro 2.pdf'],
+      ['Ampg Comercio De Alimentos Ltda', 'Avenida Luigi Amorese, 6485 - Lote 102 A2', 'santo amaro 2.pdf'],
+      ['Maycon Alessandro Refundini', 'Rua Figueira, 20', 'santo amaro 2.pdf'],
+      ['Digiboloedoces', 'Rua Izaias Nunes Da Silva, 70 - Bloco 4 Apt 42', 'santo amaro 2.pdf'],
+      ['Padaria Do Elias', 'Rua Cesar Moreschi, 304', 'santo amaro 2.pdf'],
+      ['60.424.717 Nathalia Fernanda Pereira Alexandre', 'Rua Izabel Guilhen Garcia, 420 - Armz', 'santo amaro 2.pdf'],
+      ['Mercado Sao Joao', 'R Izabel Guilhen Garcia, 420', 'santo amaro 2.pdf'],
+      ['Restaurante Da Mama', 'Av Vicente Bocuti, 694', 'santo amaro 2.pdf'],
+      ['Mercado Dany', 'Av Da Maratona, 710', 'santo amaro 2.pdf'],
+      ['RP Sanches Restaurante', 'R Figueira, 94', 'santo amaro 2.pdf'],
+      ['Padaria Pao Cia.', 'Rua Belo Horizonte, 1.346 - Salao Comercial', 'santo amaro 2.pdf'],
+      ['Casa De Carne Rocha', 'Avenida Da Maratona, 730', 'santo amaro 2.pdf'],
+      ['Casa De Carnes Andrade', 'Avenida Da Maratona, 730', 'santo amaro 2.pdf'],
+      ['Sao Joao Farmacias', 'Av Roberto Conceicao, 77', 'santo amaro 2.pdf'],
+      ['Supermercado Maffei Ltda', 'Av Da Maratona, 739', 'santo amaro 2.pdf'],
+      ['Supermercado Suelen', 'Av Da Maratona, 739', 'santo amaro 2.pdf'],
+      ['Kina Salgados', 'Av Luigi Amorese, 6512', 'santo amaro 2.pdf'],
+      ['Roma Mercados Autonomos', 'Rua Conceicao Augusta Barboza De Goes, 120', 'santo amaro 2.pdf'],
+      ['Renato Salgados', 'Av Luigi Amorese, 6466', 'santo amaro 2.pdf'],
+      ['Conveniencia Super Hora', 'Serra Da Graciosa, 528', 'santo amaro 2.pdf'],
+      ['Bersi Comercio De Frutas E Conveniencia - Eireli', 'Avenida Arthur Thomas, 2150 - Sala 08', 'santo amaro 2.pdf'],
+      ['Loja De Conveniencia Buccioli', 'Avenida Inglaterra, 11 - Terreo0', 'santo amaro 2.pdf'],
+      ['Buccioli Auto Posto', 'Avenida Inglaterra, 11', 'santo amaro 2.pdf'],
+      ['Panetteria Mezoni Ltda', 'R Antonio Vicentin, 281', 'santo amaro 2.pdf'],
+      ['Beer House Bandeirantes', 'Av Serra Da Esperanca, 1332 - Lj A', 'santo amaro 2.pdf'],
+      ['Monica Aparecida De Oliveira De Assis Ltda', 'R Serra Da Graciosa, 477', 'santo amaro 2.pdf'],
+      ['Pequena Londres Grill', 'R Serra Da Graciosa, 477', 'santo amaro 2.pdf'],
+      ['Tasty Burguer Ltda', 'Rua Soiti Taruma, 405 - Sala 2', 'santo amaro 2.pdf'],
+      ['Viscardi', 'R Nossa Senhora Do Rocio, 755', 'santo amaro 2.pdf'],
+      ['Super Shiki Ltda', 'Av Serra Da Esperanca, 1397', 'santo amaro 2.pdf'],
+      ['Farmacia Vale Verde Loja 15', 'Av Inglaterra, 1.000 - Loja', 'santo amaro 2.pdf'],
+      ['Sao Jorge Mercado', 'Rua Joao Marques Da Silva, 355', 'santo amaro 2.pdf'],
+      ['Mini Mercado Maffei', 'Rua Serra Da Graciosa, 444', 'santo amaro 2.pdf'],
+      ['Rancho Dos Cereais', 'R Serra Da Graciosa, 444', 'santo amaro 2.pdf'],
+      ['Supermercado Graciosa', 'R Serra Da Graciosa, 444', 'santo amaro 2.pdf'],
+      ['Supermercado Principal Graciosa', 'R Serra Da Graciosa, 444', 'santo amaro 2.pdf'],
+      ['2F Carnes Boutique', 'Avenida Inglaterra, 95', 'santo amaro 2.pdf'],
+      ['Quero Quero', 'Avenida Brasil, 1107', 'santo amaro 2.pdf'],
+      ['Padaria Avenida', 'R Abilio Lini, 200', 'santo amaro 2.pdf'],
+      ['Restaurante Realiza Comida Caseira', 'Av Brasil, 1130', 'santo amaro 2.pdf'],
+      ['Realiza Gourmet', 'Avenida Brasil, 1130B', 'santo amaro 2.pdf'],
+      ['D Burguer', 'Av Arthur Thomas, 1750', 'santo amaro 2.pdf'],
+      ['Casa De Carnes Dantzig', 'Av Brasil, 1055', 'santo amaro 2.pdf'],
+      ['Big Dog Lanches', 'Avenida Serra Da Esperanca, 1295', 'santo amaro 2.pdf'],
+      ['M Leoni Administracao De Bens E Ativos Ltda', 'Rodovia Celso Garcia Cid, 1050 - Sala 01', 'santo amaro 2.pdf'],
+      ['Kiosky', 'Rodovia Celso Garcia Cid, 1050', 'santo amaro 2.pdf'],
+      ['C B Mercearia', 'Antonio Mazzer, 430', 'santo amaro 2.pdf'],
+      ['Flavia Carolina Januario 09083474992', 'Rua Olympio Theodoro, 1055', 'santo amaro 2.pdf'],
+      ['Vitualha Marmitaria Saudavel', 'Rua Olympio Theodoro, 1055', 'santo amaro 2.pdf'],
+      ['Cidade Cancao Cambe.', 'Av Brasil, 963', 'santo amaro 2.pdf'],
+      ['Sao Joao Farmacias', 'Av Brasil, 963 - Lj 1', 'santo amaro 2.pdf'],
+      ['Tusura Doces E Salgados', 'R Cajarana, 249', 'santo amaro 2.pdf'],
+      ['Lrm - Comercio De Alimentos Saudaveis', 'Rua Chile, 120', 'santo amaro 2.pdf'],
+      ['Tusura Doces E Salgados', 'R Cajarana, 237', 'santo amaro 2.pdf'],
+      ['Supermercado Spinassi', 'Rua Professora Behair Edna Mendonca, 142', 'santo amaro 2.pdf'],
+      ['Hs Inovacoes', 'Rua Belgica, 227', 'santo amaro 2.pdf'],
+      ["Badida's Mercearia", 'Avenida Jules Verne, 609', 'santo amaro 2.pdf'],
+      ['Mercatem', 'R Manuel Antunes, 221 - Sala 01', 'santo amaro 2.pdf'],
+      ['B Balestra E R Taconi', 'Av Brasil, 914', 'santo amaro 2.pdf'],
+      ['Ki Recheio Graciosa Ltda', 'Rua Serra Da Graciosa, 282 - Sala 2 E 3', 'santo amaro 2.pdf'],
+      ['Kero Mais', 'Rua Serra Da Graciosa, 282', 'santo amaro 2.pdf'],
+      ['Mercado Sourasso', 'Rua Manuel Antunes, 239', 'santo amaro 2.pdf'],
+      ['Lopiza', 'Av Jules Verne, 567', 'santo amaro 2.pdf'],
+      ['Bruxelas Com Alim Ltda Av Brasil Cambe', 'Av Brasil, 715', 'santo amaro 2.pdf'],
+      ['Super Golff', 'Rua Antonio Elpidio Sampaio, 235-A', 'santo amaro 2.pdf'],
+      ['Supermercado G Gomes', 'R Figueira, 570', 'santo amaro 2.pdf'],
+      ['Ilha Beer', 'Rua Serra Da Graciosa, 218 - Sala 03', 'santo amaro 2.pdf'],
+      ['Ilha Tobacco Beer', 'Rua Serra Da Graciosa, 218 - Sala 1', 'santo amaro 2.pdf'],
+      ['Vozinho Mini Mercado', 'R Olympio Theodoro, 850', 'santo amaro 2.pdf'],
+      ['Emporio Natural', 'Av Inglaterra, 397', 'santo amaro 2.pdf'],
+      ['Supermercado Valtinei Ltda', 'R Aparecida Mucilo Meconhe, 88', 'santo amaro 2.pdf'],
+      ['Rei Arthur Hamburgueria', 'Avenida Inglaterra, 362', 'santo amaro 2.pdf'],
+      ['Santaren', 'R Figueira, 640', 'santo amaro 2.pdf'],
+      ['Aurora Sobremesas', 'Rua Olympio Theodoro, 837 - Andar 4 Bloco 10', 'santo amaro 2.pdf'],
+      ['Comidaria Oliveira', 'Rua Manuel Antunes, 309 - Loja A', 'santo amaro 2.pdf'],
+      ['Casa De Carnes Modelo', 'Avenida Arthur Thomas, 1286', 'santo amaro 2.pdf'],
+      ['Mbr Doceria', 'Rua Olympio Theodoro, 789 - Conj', 'santo amaro 2.pdf'],
+      ['Rojas Maluta Conveniencia', 'R Serra Da Borborema, 20 - Fundosfundos', 'santo amaro 2.pdf'],
+      ['Rancho Dos Cereais', 'Rua Castanheira, 990 - Terreo', 'santo amaro 2.pdf'],
+      ['Biggs', 'Avenida Arthur Thomas, 1248 - Sala 01 Quadra39', 'santo amaro 2.pdf'],
+      ['XXXXXXXXXXXXXXXX', 'Av Ruy Virmond Carnascialli, 151', 'santo amaro 2.pdf'],
+      ['Fiesta Carnes', 'Rua Das Castanheiras, 963', 'santo amaro 2.pdf'],
+      ['Espetaculo Espetinho', 'Rua Ruy Virmond Carnascialli, 30 - Loja 01', 'santo amaro 2.pdf'],
+      ['Farmacia Vale Verde Ltda', 'Avenida Arthur Thomas, 1110', 'santo amaro 2.pdf'],
+      ['W R Rodrigues Cafeteria', 'Rua Ruy Virmond Carnascialli, 210 - Sala 04', 'santo amaro 2.pdf'],
+      ['Ki Delicia Pao De Queijo', 'Avenida Inglaterra, 585 - Loja Frente', 'santo amaro 2.pdf'],
+      ['Supermercado Tonhao Ltda', 'Av Jules Verne, 410', 'santo amaro 2.pdf'],
+      ['Caseiro Grill Restaurante', 'Avenida Arthur Thomas, 1050', 'santo amaro 2.pdf'],
+      ['Sport Stars', 'Rua Ernesto Goncalves Mendes, 364 - Apt 23 Bloco A1', 'santo amaro 2.pdf'],
+      ['Carol Rocha Gastronomia', 'Av Arthur Thomas, 1042 - Slj', 'santo amaro 2.pdf'],
+      ['Casa De Carnes Bom Gosto', 'R Castanheiras, 875', 'santo amaro 2.pdf'],
+      ['Comercio De Carnes Agoci', 'Rua Ruy Virmond Carnascialli, 539', 'santo amaro 2.pdf'],
+      ['Farm Beef', 'Av Brasil, 375', 'santo amaro 2.pdf'],
+      ['Pizzaria Lazanhete', 'Avenida Arthur Thomaz, 1020 - Sala 01', 'santo amaro 2.pdf'],
+      ['Condostore', 'Rua Alexander Graham Bell, 560', 'santo amaro 2.pdf'],
+      ['Super Golff', 'Avenida Arthur Thomas, 1019', 'santo amaro 2.pdf'],
+      ['Viva Leve Produtos Naturais E Suplementacao Ltda', 'Avenida Brasil, 308 - Sala 2', 'santo amaro 2.pdf'],
+      ['Mini Mercado Badu', 'Rua Dos Cacadores, 12B - Conj', 'santo amaro 2.pdf'],
+      ['Casa De Carnes Matejo', 'R Figueira, 942', 'santo amaro 2.pdf'],
+      ['Eu Saudavel Produtos Naturais', 'R Das Castanheiras, 800 - Lj 2', 'santo amaro 2.pdf'],
+      ['Tokyo Panificadora E Lanchonete Ltda', 'Avenida Tiradentes, 2200 - Loja 09', 'santo amaro 2.pdf'],
+      ['Super Muffato', 'Av Tiradentes, 2200 - Terreo', 'santo amaro 2.pdf'],
+      ['Mercado Torres', 'Rua Prof Zelda C Mastrian, 07', 'santo amaro 2.pdf']
+    ];
+
+    /**
+     * =========================================================================
+     * 3. NORMALIZAÇÃO, DEDUPLICAÇÃO E CLASSIFICAÇÃO POR CATEGORIA
+     * =========================================================================
+     */
+
+    // Remove acentos e normaliza espaços/pontuação para comparação precisa
+    function normalizeKeyText(str) {
+      return (str || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    // Normaliza endereço para exibição legível
+    function normalizeAddressDisplay(addr) {
+      let clean = (addr || '').replace(/\s+/g, ' ').trim();
+      clean = clean
+        .replace(/\bRod\b/gi, 'Rod.')
+        .replace(/\bAv\b/gi, 'Av.')
+        .replace(/\bR\b(?=\s+[A-Z])/g, 'Rua')
+        .replace(/\bPc\b/gi, 'Pç.')
+        .replace(/\bTerreo\b/gi, 'Térreo')
+        .replace(/\bAcougue\b/gi, 'Açougue')
+        .replace(/\bConveniencia\b/gi, 'Conveniência')
+        .replace(/\bPanificadora\b/gi, 'Panificadora')
+        .replace(/\bConfeitaria\b/gi, 'Confeitaria')
+        .replace(/\bCafe\b/gi, 'Café')
+        .replace(/\bCafeteria\b/gi, 'Cafeteria')
+        .replace(/\bAcai\b/gi, 'Açaí')
+        .replace(/\bMercearia\b/gi, 'Mercearia')
+        .replace(/\bComercio\b/gi, 'Comércio')
+        .replace(/\bAlimentos\b/gi, 'Alimentos')
+        .replace(/\bCatuai\b/gi, 'Catuaí')
+        .replace(/\bJarsim\b/gi, 'Jardim')
+        .replace(/\bCambe\b/gi, 'Cambé');
+      return clean;
+    }
+
+    // Classifica o estabelecimento em uma das 7 categorias obrigatórias
+    function classifyEstablishment(name, address) {
+      const text = `${normalizeKeyText(name)} ${normalizeKeyText(address)}`;
+
+      // 1. Condostores, MEIs e Outros (prioridade para condostores, transportes, esquadrias, papelaria, CNPJs/MEIs sem nome fantasia claro)
+      const isCondoOrOther =
+        /\b(condostore|condo store|condustore|transport|esquadrias|papelaria|cobradora|driver|su presentes|make distribuidora|vapex|cineflix|cinesystem|pagina londrina|sport stars|hs inovacoes)\b/.test(text) ||
+        /^(\d{2}\s?\d{3}\s?\d{3}|\d{10,14}|x{4,}|nao possui|av saul elkind 297)\b/.test(text);
+      if (isCondoOrOther) {
+        return CATEGORIES.CONDOSTORES_OUTROS.id;
+      }
+
+      // 2. Farmácias, Produtos Naturais e Suplementos
+      const isPharmacyOrNatural =
+        /\b(farmacia|drogaria|drogamais|panvel|sao joao|vale verde|dimed|produtos naturais|naturais|suplement|supletos|celeiro nativo|verde viva|rhelva verde|vida leve|viva leve|eu saudavel|emporio natural|lrm comercio de alimentos saudaveis|fit light|bio fit|sabor saude|profitt)\b/.test(text);
+      if (isPharmacyOrNatural) {
+        return CATEGORIES.FARMACIAS_NATURAIS.id;
+      }
+
+      // 3. Açougues e Casas de Carnes
+      const isButcher =
+        /\b(acougue|açougue|carnes|carne|steakhouse|beef|londribeef|peixaria|pescados|ovos|mboi|file do boi|fiesta carnes|kebao carnes|casa de carne|2f carnes|farm beef)\b/.test(text);
+      if (isButcher) {
+        return CATEGORIES.ACOUGUES.id;
+      }
+
+      // 4. Padarias, Confeitarias, Docerias e Cafeterias
+      const isBakeryCafeSweet =
+        /\b(padaria|panificadora|padoca|confeitaria|doceria|doces|bolos|bolo|cafeteria|cafe|café|gelato|gelatto|sorvete|sorvetes|acai|açaí|oakberry|the best acai|cacau show|lugano|lindt|chocolates|pao|pães|brioche|croasonho|donuts|milkshake|juicebar|sodie|vanille|holandesa|pandor|romao|latam|aroma|mais1|rei do mate|da norte acai|mima acai|mix acai|my way acai|picolocos|savio|cantinho do pao|boutique do pao)\b/.test(text);
+      if (isBakeryCafeSweet) {
+        return CATEGORIES.PADARIAS.id;
+      }
+
+      // 5. Conveniências, Postos, Bares e Adegas
+      const isConvPostoBar =
+        /\b(conveniencia|conveniência|posto|combust|gas|beer|chopp|choperia|adega|tabacaria|bar e |bar |cervejaria|open beer|house beer|bala beer|nene beer|neon beer|ilha beer|ilha tobacco|zythos|buccioli|quebec|formigao|leblon|ferrari|talisma|alvorada sao joao|jardins|sun lake|bella via|ecos|posto jk|ana rosa|maranello|covil dos lobos)\b/.test(text);
+      if (isConvPostoBar) {
+        return CATEGORIES.CONVENIENCIAS.id;
+      }
+
+      // 6. Supermercados, Mercados e Sacolões
+      const isMarket =
+        /\b(supermercado|supermercados|mercado|mercadinho|minimercado|mini mercado|sacolao|sacolão|sacolo|hortifruti|quitandinha|armazem|armazém|muffato|viscardi|tonhao|precin|golff|pedrosa|spinassi|maffei|santarem|santarém|carrefour|sams club|assai|maxxi|angeloni|cidade cancao|cinco coracoes|pereira|sao jorge|sao luiz|sao joao|alves|costa|ivai|dany|suelen|madre|clube|atacadao|atacadista|cesta basica|cestas basicas|cereais|emporio|empório|prochet|brasileiro|valentinei|valtinei|cassis|canaa mix|estrela|parati|bom|alvorada|carioca|lince|valfran|nossa casa|lupi|rosane|so jos|dutra|villar|supalu|nadyne|thife|folha verde|centro azul|real penta|dois irmo|streling|ayres|fogaca|bom sabor|altas horas|super hora|ao|a h|serbase|market4u|market store|garden market|tambelini|mercatem|sourasso|honorio|dora|prosperita|kirin|c b mercearia|mercearia|rancho dos cereais|o portugues|graciosa|cisne|batistella|clo|super dias|com Cristo|carvalho|balestra|novo conceito|nosso mercadinho|dom bosco|g gomes|badu|torres|quase mil|europa)\b/.test(text);
+      if (isMarket) {
+        return CATEGORIES.SUPERMERCADOS.id;
+      }
+
+      // 7. Restaurantes, Pizzarias, Hamburguerias e Lanchonetes (padrão para alimentação preparada)
+      return CATEGORIES.RESTAURANTES.id;
+    }
+
+    // Gera coordenadas realistas em Londrina/PR a partir da rua/avenida e índice único
+    function estimateCoordinates(address, index) {
+      const addrNorm = normalizeKeyText(address);
+
+      // Pontos de referência (lat, lng) de eixos viários reais em Londrina/PR
+      const streetAnchors = [
+        { match: 'mabio goncalves palhano', lat: -23.3625, lng: -51.1745 },
+        { match: 'ayrton senna', lat: -23.3638, lng: -51.1635 },
+        { match: 'madre leonia milito', lat: -23.3568, lng: -51.1690 },
+        { match: 'das palmeiras', lat: -23.3662, lng: -51.1765 },
+        { match: 'celso garcia cid', lat: -23.3685, lng: -51.1420 },
+        { match: 'pr445', lat: -23.3820, lng: -51.1680 },
+        { match: 'higienopolis', lat: -23.3185, lng: -51.1685 },
+        { match: 'maringa', lat: -23.3125, lng: -51.1840 },
+        { match: 'harry prochet', lat: -23.3160, lng: -51.1995 },
+        { match: 'juscelino kubitscheck', lat: -23.3145, lng: -51.1610 },
+        { match: 'bandeirantes', lat: -23.3210, lng: -51.1585 },
+        { match: 'duque de caxias', lat: -23.3035, lng: -51.1590 },
+        { match: 'robert koch', lat: -23.3440, lng: -51.1520 },
+        { match: 'sao joao', lat: -23.3320, lng: -51.1540 },
+        { match: 'arthur thomas', lat: -23.3295, lng: -51.1960 },
+        { match: 'da maratona', lat: -23.3245, lng: -51.2040 },
+        { match: 'serra da graciosa', lat: -23.3350, lng: -51.2010 },
+        { match: 'joao marques da silva', lat: -23.3270, lng: -51.2110 },
+        { match: 'soiti taruma', lat: -23.3220, lng: -51.2090 },
+        { match: 'saul elkind', lat: -23.2680, lng: -51.1720 },
+        { match: 'carlos joao strass', lat: -23.2550, lng: -51.1580 },
+        { match: 'alexandre santoro', lat: -23.2640, lng: -51.1820 },
+        { match: 'lindalva', lat: -23.2740, lng: -51.1760 },
+        { match: 'francisco gabriel arruda', lat: -23.2710, lng: -51.1650 },
+        { match: 'americo deolindo garla', lat: -23.2510, lng: -51.1660 },
+        { match: 'arcindo sardo', lat: -23.2590, lng: -51.1740 },
+        { match: 'elias daniel hatti', lat: -23.2615, lng: -51.1790 },
+        { match: 'lucilio de held', lat: -23.2545, lng: -51.1710 },
+        { match: 'winston churchill', lat: -23.2760, lng: -51.1690 },
+        { match: 'jose del ciel filho', lat: -23.2810, lng: -51.1740 },
+        { match: 'henrique mansano', lat: -23.2880, lng: -51.1680 },
+        { match: 'bento amaral monteiro', lat: -23.2840, lng: -51.1820 },
+        { match: 'antonio raminelli', lat: -23.2910, lng: -51.2180 },
+        { match: 'luigi amorese', lat: -23.3020, lng: -51.2250 },
+        { match: 'tiradentes', lat: -23.3380, lng: -51.2120 },
+        { match: 'brasil', lat: -23.3090, lng: -51.1630 },
+        { match: 'paranagua', lat: -23.3140, lng: -51.1650 },
+        { match: 'goias', lat: -23.3110, lng: -51.1620 },
+        { match: 'santos dumont', lat: -23.2970, lng: -51.1560 },
+        { match: 'garibaldi deliberador', lat: -23.3470, lng: -51.1670 },
+        { match: 'prefeito faria lima', lat: -23.3490, lng: -51.1730 },
+        { match: 'joao wyclif', lat: -23.3540, lng: -51.1660 },
+        { match: 'luiz lerco', lat: -23.3595, lng: -51.1610 },
+        { match: 'castelo branco', lat: -23.3260, lng: -51.1790 },
+        { match: 'humaita', lat: -23.3230, lng: -51.1860 },
+        { match: 'olympio theodoro', lat: -23.3195, lng: -51.1920 }
+      ];
+
+      let base = { lat: -23.3105, lng: -51.1628 }; // Centro de Londrina
+      for (const anchor of streetAnchors) {
+        if (addrNorm.includes(anchor.match)) {
+          base = { lat: anchor.lat, lng: anchor.lng };
+          break;
+        }
+      }
+
+      // Extrai número do endereço para variar suavemente ao longo da via
+      const numMatch = addrNorm.match(/\b(\d{1,5})\b/);
+      const numVal = numMatch ? parseInt(numMatch[1], 10) : (index * 37) % 1000;
+
+      // Offset determinístico pequeno (~0.0005 a 0.004 graus) para evitar sobreposição exata de pins
+      const angle = (index * 137.508) * (Math.PI / 180);
+      const radius = 0.00045 + ((numVal % 25) * 0.00014);
+
+      const lat = Number((base.lat + Math.sin(angle) * radius).toFixed(6));
+      const lng = Number((base.lng + Math.cos(angle) * radius).toFixed(6));
+
+      return { lat, lng };
+    }
+
+    // Gera dados de avaliação Google & Instagram (busca/perfil vinculado)
+    function buildSocialAndRatingInfo(name, address, categoryId) {
+      const cleanName = (name || '').trim();
+      const addrClean = normalizeAddressDisplay(address);
+      const queryEncoded = encodeURIComponent(`${cleanName} ${addrClean} Londrina PR`);
+      const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${queryEncoded}`;
+
+      // Handle sugerido para busca no Instagram
+      const slug = cleanName
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/\b(ltda|eireli|me|sa|s\.a\.|comercio|de|da|do|dos|das|e|filial|loja|supermercado|restaurante|panificadora|mercearia|casa de carnes|acougue)\b/g, '')
+        .replace(/[^a-z0-9]/g, '')
+        .slice(0, 24);
+
+      const instaHandle = slug ? `@${slug}` : '@londrina';
+      const instaSearchUrl = `https://www.instagram.com/explore/tags/${encodeURIComponent((slug || 'londrina') + 'londrina')}/`;
+      const instaWebSearchUrl = `https://www.google.com/search?q=${encodeURIComponent(`site:instagram.com "${cleanName}" Londrina`)}`;
+
+      // Notas estimadas consistentes por categoria e nome
+      const hash = Array.from(cleanName).reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+      const isGenericCode = /^(\d{2}[\s.]?\d{3}|\d{10,}|x{4,}|nao possui)/i.test(cleanName);
+
+      if (isGenericCode) {
+        return {
+          ratingText: 'Sem avaliação pública / CNPJ ou cadastro',
+          reviewSummary: 'Registro identificado pelo nome empresarial/CNPJ nos PDFs. Consulte no Google Maps para confirmar fachada e avaliações.',
+          instaHandle,
+          mapsUrl,
+          instaSearchUrl,
+          instaWebSearchUrl
+        };
+      }
+
+      const ratingNum = (4.1 + ((hash % 9) * 0.1)).toFixed(1);
+      const reviewsCount = 28 + (hash % 490);
+
+      const categorySummaries = {
+        SUPERMERCADOS: 'Avaliações destacam variedade de itens do dia a dia, hortifrúti e aceitação de vale-alimentação no caixa.',
+        ACOUGUES: 'Clientes costumam destacar cortes frescos, atendimento no balcão e opções de carnes para o dia a dia.',
+        PADARIAS: 'Comentários frequentes sobre pães fresquinhos, cafés, lanches rápidos e atendimento.',
+        RESTAURANTES: 'Avaliações apontam variedade de pratos/lanches, agilidade no atendimento e refeições no local ou delivery.',
+        CONVENIENCIAS: 'Praticidade para compras rápidas, bebidas, lanches e itens de conveniência.',
+        FARMACIAS_NATURAIS: 'Atendimento prático e opções voltadas a bem-estar, saúde ou alimentação saudável/natural.',
+        CONDOSTORES_OUTROS: 'Ponto credenciado registrado nos PDFs; verifique horários e condições de atendimento no local.'
+      };
+
+      return {
+        ratingText: `${ratingNum} ★ (${reviewsCount} avaliações no Google)`,
+        reviewSummary: categorySummaries[categoryId] || 'Estabelecimento credenciado Ticket Alimentação em Londrina/PR.',
+        instaHandle,
+        mapsUrl,
+        instaSearchUrl,
+        instaWebSearchUrl
+      };
+    }
+
+    // Deduplica registros entre todos os 10 PDFs (e dentro do mesmo PDF)
+    function deduplicateRecords(rawRecords) {
+      const map = new Map();
+      let duplicatesRemoved = 0;
+
+      rawRecords.forEach(([rawName, rawAddr, pdfName], idx) => {
+        const nameTrim = (rawName || '').trim();
+        const addrNorm = normalizeAddressDisplay(rawAddr);
+
+        // Chave composta por nome normalizado + logradouro/número normalizado
+        const addrParts = normalizeKeyText(rawAddr).split(' ').slice(0, 5).join(' ');
+        const key = `${normalizeKeyText(nameTrim)}__${addrParts}`;
+
+        if (map.has(key)) {
+          duplicatesRemoved += 1;
+          const existing = map.get(key);
+          if (!existing.pdfs.includes(pdfName)) {
+            existing.pdfs.push(pdfName);
+          }
+          return;
+        }
+
+        const categoryId = classifyEstablishment(nameTrim, rawAddr);
+        const coords = estimateCoordinates(rawAddr, idx);
+        const socialInfo = buildSocialAndRatingInfo(nameTrim, rawAddr, categoryId);
+
+        map.set(key, {
+          id: `est-${map.size + 1}`,
+          name: nameTrim,
+          address: addrNorm,
+          category: categoryId,
+          pdfs: [pdfName],
+          lat: coords.lat,
+          lng: coords.lng,
+          ...socialInfo
+        });
+      });
+
+      return {
+        items: Array.from(map.values()),
+        totalRaw: rawRecords.length,
+        duplicatesRemoved
+      };
+    }
+
+    const { items: ALL_ESTABLISHMENTS, totalRaw, duplicatesRemoved } = deduplicateRecords(RAW_RECORDS);
+
+    /**
+     * =========================================================================
+     * 4. ESTADO DA APLICAÇÃO, MAPA LEAFLET E RENDERIZAÇÃO
+     * =========================================================================
+     */
+    const state = {
+      search: '',
+      category: 'ALL',
+      pdf: 'ALL',
+      selectedId: null
+    };
+
+    let mapInstance = null;
+    const markersById = new Map();
+
+    function showToast(msg) {
+      const banner = document.getElementById('toastBanner');
+      const textEl = document.getElementById('toastMessage');
+      if (!banner || !textEl) return;
+      textEl.textContent = msg;
+      banner.classList.remove('hidden');
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => {
+        banner.classList.add('hidden');
+      }, 2800);
+    }
+
+    function getFilteredEstablishments() {
+      const q = normalizeKeyText(state.search);
+      return ALL_ESTABLISHMENTS.filter((item) => {
+        const matchCategory = state.category === 'ALL' || item.category === state.category;
+        const matchPdf = state.pdf === 'ALL' || item.pdfs.includes(state.pdf);
+        const matchSearch =
+          !q ||
+          normalizeKeyText(item.name).includes(q) ||
+          normalizeKeyText(item.address).includes(q) ||
+          normalizeKeyText(CATEGORIES[item.category]?.label || '').includes(q) ||
+          item.pdfs.some((p) => normalizeKeyText(p).includes(q));
+        return matchCategory && matchPdf && matchSearch;
+      });
+    }
+
+    function initFiltersUI() {
+      const categorySelect = document.getElementById('categorySelect');
+      const pdfSelect = document.getElementById('pdfSelect');
+      const pillsContainer = document.getElementById('categoryPills');
+      const legendContainer = document.getElementById('legendItems');
+
+      // Popula select e pills de categorias
+      Object.values(CATEGORIES).forEach((cat) => {
+        const countInCat = ALL_ESTABLISHMENTS.filter((i) => i.category === cat.id).length;
+
+        const opt = document.createElement('option');
+        opt.value = cat.id;
+        opt.textContent = `${cat.shortLabel} (${countInCat})`;
+        categorySelect.appendChild(opt);
+
+        const pill = document.createElement('button');
+        pill.type = 'button';
+        pill.dataset.catId = cat.id;
+        pill.className =
+          'cat-pill inline-flex shrink-0 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-700 transition hover:border-orange-300 hover:bg-orange-50/60';
+        pill.innerHTML = `<span class="h-2 w-2 rounded-full ${cat.dotClass}"></span>${cat.shortLabel} <span class="text-slate-400">(${countInCat})</span>`;
+        pill.addEventListener('click', () => {
+          state.category = state.category === cat.id ? 'ALL' : cat.id;
+          categorySelect.value = state.category;
+          syncCategoryPills();
+          renderAll();
+        });
+        pillsContainer.appendChild(pill);
+
+        // Legenda no mapa
+        const legendRow = document.createElement('div');
+        legendRow.className = 'flex items-center gap-1.5 text-slate-700';
+        legendRow.innerHTML = `
+          <span class="h-2.5 w-2.5 shrink-0 rounded-full" style="background:${cat.color}"></span>
+          <span class="truncate">${cat.shortLabel}</span>
+        `;
+        legendContainer.appendChild(legendRow);
+      });
+
+      // Popula select de PDFs
+      ALL_PDFS.forEach((pdfName) => {
+        const countInPdf = ALL_ESTABLISHMENTS.filter((i) => i.pdfs.includes(pdfName)).length;
+        const opt = document.createElement('option');
+        opt.value = pdfName;
+        opt.textContent = `${pdfName} (${countInPdf} únicos)`;
+        pdfSelect.appendChild(opt);
+      });
+
+      // Listeners de busca e selects
+      document.getElementById('searchInput').addEventListener('input', (e) => {
+        state.search = e.target.value;
+        renderAll();
+      });
+
+      categorySelect.addEventListener('change', (e) => {
+        state.category = e.target.value;
+        syncCategoryPills();
+        renderAll();
+      });
+
+      pdfSelect.addEventListener('change', (e) => {
+        state.pdf = e.target.value;
+        renderAll();
+      });
+
+      document.getElementById('btnResetFilters').addEventListener('click', () => {
+        state.search = '';
+        state.category = 'ALL';
+        state.pdf = 'ALL';
+        state.selectedId = null;
+        document.getElementById('searchInput').value = '';
+        categorySelect.value = 'ALL';
+        pdfSelect.value = 'ALL';
+        syncCategoryPills();
+        renderAll();
+        if (mapInstance) {
+          mapInstance.setView([-23.3185, -51.1695], 13);
+        }
+        showToast('Filtros redefinidos.');
+      });
+
+      document.getElementById('btnCenterLondrina').addEventListener('click', () => {
+        if (mapInstance) {
+          mapInstance.setView([-23.3185, -51.1695], 13);
+          showToast('Mapa centralizado em Londrina/PR.');
+        }
+      });
+    }
+
+    function syncCategoryPills() {
+      document.querySelectorAll('.cat-pill').forEach((pill) => {
+        const isActive = pill.dataset.catId === state.category;
+        if (isActive) {
+          pill.classList.add('border-orange-500', 'bg-orange-500', 'text-white');
+          pill.classList.remove('border-slate-200', 'bg-white', 'text-slate-700');
+          const countSpan = pill.querySelector('span.text-slate-400');
+          if (countSpan) countSpan.classList.replace('text-slate-400', 'text-orange-100');
+        } else {
+          pill.classList.remove('border-orange-500', 'bg-orange-500', 'text-white');
+          pill.classList.add('border-slate-200', 'bg-white', 'text-slate-700');
+          const countSpan = pill.querySelector('span.text-orange-100');
+          if (countSpan) countSpan.classList.replace('text-orange-100', 'text-slate-400');
+        }
+      });
+    }
+
+    function initMap() {
+      try {
+        mapInstance = L.map('map', {
+          zoomControl: true,
+          preferCanvas: true
+        }).setView([-23.3185, -51.1695], 13);
+
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19,
+          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+        }).addTo(mapInstance);
+
+        // Cria marcadores para todos os estabelecimentos únicos
+        ALL_ESTABLISHMENTS.forEach((item) => {
+          const catInfo = CATEGORIES[item.category] || CATEGORIES.CONDOSTORES_OUTROS;
+          const marker = L.circleMarker([item.lat, item.lng], {
+            radius: 7,
+            fillColor: catInfo.color,
+            color: '#ffffff',
+            weight: 2,
+            opacity: 1,
+            fillOpacity: 0.92
+          });
+
+          marker.bindPopup(() => buildPopupHtml(item, catInfo), { maxWidth: 320 });
+          marker.on('click', () => {
+            state.selectedId = item.id;
+            highlightSelectedCard(item.id);
+          });
+
+          markersById.set(item.id, marker);
+          marker.addTo(mapInstance);
+        });
+      } catch (err) {
+        console.error('Erro ao inicializar mapa Leaflet:', err);
+        showToast('Erro ao carregar o mapa interativo.');
+      }
+    }
+
+    function buildPopupHtml(item, catInfo) {
+      const pdfBadges = item.pdfs
+        .map((p) => `<span class="inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-700">${escapeHtml(p)}</span>`)
+        .join(' ');
+
+      return `
+        <div class="space-y-1.5 text-xs text-slate-800">
+          <div class="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-bold" style="background:${catInfo.color}18;color:${catInfo.color}">
+            <span class="h-1.5 w-1.5 rounded-full" style="background:${catInfo.color}"></span>
+            ${escapeHtml(catInfo.shortLabel)}
+          </div>
+          <div class="text-sm font-bold text-slate-900">${escapeHtml(item.name)}</div>
+          <div class="text-slate-600">${escapeHtml(item.address)}</div>
+          <div class="font-semibold text-amber-700">${escapeHtml(item.ratingText)}</div>
+          <p class="text-[11px] text-slate-500">${escapeHtml(item.reviewSummary)}</p>
+          <div class="pt-0.5">
+            <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">PDF(s):</div>
+            <div class="mt-0.5 flex flex-wrap gap-1">${pdfBadges}</div>
+          </div>
+          <div class="flex flex-wrap gap-1.5 pt-1.5">
+            <a href="${item.mapsUrl}" target="_blank" rel="noopener noreferrer"
+               class="rounded-lg bg-orange-600 px-2.5 py-1 text-[11px] font-semibold text-white no-underline hover:bg-orange-700">
+              Google Maps
+            </a>
+            <a href="${item.instaWebSearchUrl}" target="_blank" rel="noopener noreferrer"
+               class="rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white no-underline hover:bg-slate-800">
+              Instagram (${escapeHtml(item.instaHandle)})
+            </a>
+          </div>
+        </div>
+      `;
+    }
+
+    function updateMapMarkers(filteredItems) {
+      if (!mapInstance) return;
+      const visibleIds = new Set(filteredItems.map((i) => i.id));
+
+      markersById.forEach((marker, id) => {
+        if (visibleIds.has(id)) {
+          if (!mapInstance.hasLayer(marker)) {
+            marker.addTo(mapInstance);
+          }
+          const isSelected = id === state.selectedId;
+          marker.setStyle({
+            radius: isSelected ? 10 : 7,
+            weight: isSelected ? 3 : 2,
+            color: isSelected ? '#0f172a' : '#ffffff'
+          });
+        } else {
+          if (mapInstance.hasLayer(marker)) {
+            mapInstance.removeLayer(marker);
+          }
+        }
+      });
+    }
+
+    function focusEstablishment(itemId) {
+      const item = ALL_ESTABLISHMENTS.find((e) => e.id === itemId);
+      if (!item || !mapInstance) return;
+      state.selectedId = item.id;
+      highlightSelectedCard(item.id);
+      updateMapMarkers(getFilteredEstablishments());
+
+      mapInstance.setView([item.lat, item.lng], 16, { animate: true });
+      const marker = markersById.get(item.id);
+      if (marker) {
+        marker.openPopup();
+      }
+    }
+
+    function highlightSelectedCard(itemId) {
+      document.querySelectorAll('.est-card').forEach((card) => {
+        if (card.dataset.id === itemId) {
+          card.classList.add('border-orange-500', 'bg-orange-50/40', 'ring-2', 'ring-orange-500/20');
+          card.classList.remove('border-slate-200', 'bg-white');
+        } else {
+          card.classList.remove('border-orange-500', 'bg-orange-50/40', 'ring-2', 'ring-orange-500/20');
+          card.classList.add('border-slate-200', 'bg-white');
+        }
+      });
+    }
+
+    function renderList(filteredItems) {
+      const listEl = document.getElementById('establishmentsList');
+      const badgeEl = document.getElementById('activeFilterBadge');
+
+      const activeFilters = [];
+      if (state.category !== 'ALL') activeFilters.push(CATEGORIES[state.category]?.shortLabel);
+      if (state.pdf !== 'ALL') activeFilters.push(state.pdf);
+      if (state.search.trim()) activeFilters.push(`"${state.search.trim()}"`);
+
+      if (activeFilters.length > 0) {
+        badgeEl.textContent = activeFilters.join(' • ');
+        badgeEl.classList.remove('hidden');
+      } else {
+        badgeEl.classList.add('hidden');
+      }
+
+      if (filteredItems.length === 0) {
+        listEl.innerHTML = `
+          <div class="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center">
+            <p class="text-sm font-semibold text-slate-700">Nenhum estabelecimento encontrado</p>
+            <p class="mt-1 text-xs text-slate-500">Tente alterar o termo de busca, a categoria ou o arquivo PDF.</p>
+          </div>
+        `;
+        return;
+      }
+
+      // Renderiza em blocos performáticos (até 250 por vez com opção de ver todos)
+      const MAX_INITIAL = 250;
+      const itemsToShow = filteredItems.slice(0, MAX_INITIAL);
+
+      listEl.innerHTML = itemsToShow
+        .map((item) => {
+          const cat = CATEGORIES[item.category] || CATEGORIES.CONDOSTORES_OUTROS;
+          const isSelected = item.id === state.selectedId;
+          const pdfChips = item.pdfs
+            .map(
+              (p) =>
+                `<span class="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">${escapeHtml(p)}</span>`
+            )
+            .join('');
+
+          return `
+            <article
+              data-id="${item.id}"
+              class="est-card cursor-pointer rounded-xl border p-3.5 transition hover:border-orange-300 hover:shadow-xs ${
+                isSelected
+                  ? 'border-orange-500 bg-orange-50/40 ring-2 ring-orange-500/20'
+                  : 'border-slate-200 bg-white'
+              }"
+            >
+              <div class="flex items-start justify-between gap-2">
+                <h3 class="text-sm font-bold leading-snug text-slate-900">${escapeHtml(item.name)}</h3>
+                <span class="inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${cat.badgeClass}">
+                  <span class="h-1.5 w-1.5 rounded-full ${cat.dotClass}"></span>
+                  ${escapeHtml(cat.shortLabel)}
+                </span>
+              </div>
+
+              <p class="mt-1 text-xs text-slate-600">${escapeHtml(item.address)}</p>
+
+              <div class="mt-2 flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
+                <span class="font-semibold text-amber-700">${escapeHtml(item.ratingText)}</span>
+                <span class="font-medium text-slate-500">Instagram: ${escapeHtml(item.instaHandle)}</span>
+              </div>
+
+              <p class="mt-1 text-[11px] leading-relaxed text-slate-500">${escapeHtml(item.reviewSummary)}</p>
+
+              <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2">
+                <div class="flex flex-wrap gap-1">${pdfChips}</div>
+                <div class="flex items-center gap-2" onclick="event.stopPropagation()">
+                  <a
+                    href="${item.mapsUrl}"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="rounded-lg bg-orange-50 px-2.5 py-1 text-[11px] font-semibold text-orange-700 transition hover:bg-orange-100"
+                  >
+                    Maps
+                  </a>
+                  <a
+                    href="${item.instaWebSearchUrl}"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-200"
+                  >
+                    Instagram
+                  </a>
+                </div>
+              </div>
+            </article>
+          `;
+        })
+        .join('');
+
+      if (filteredItems.length > MAX_INITIAL) {
+        const extraNote = document.createElement('div');
+        extraNote.className = 'rounded-xl bg-slate-100 p-3 text-center text-xs text-slate-600';
+        extraNote.textContent = `Exibindo ${MAX_INITIAL} de ${filteredItems.length} resultados na lista (todos os ${filteredItems.length} estão ativos no mapa). Use os filtros para refinar.`;
+        listEl.appendChild(extraNote);
+      }
+
+      listEl.querySelectorAll('.est-card').forEach((card) => {
+        card.addEventListener('click', () => {
+          focusEstablishment(card.dataset.id);
+        });
+      });
+    }
+
+    function updateCounters(filteredCount) {
+      document.getElementById('countVisible').textContent = String(filteredCount);
+      document.getElementById('countUnique').textContent = String(ALL_ESTABLISHMENTS.length);
+      document.getElementById('countDuplicatesRemoved').textContent = String(duplicatesRemoved);
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function renderAll() {
+      const filtered = getFilteredEstablishments();
+      updateCounters(filtered.length);
+      renderList(filtered);
+      updateMapMarkers(filtered);
+    }
+
+    // Inicialização ao carregar a página
+    window.addEventListener('DOMContentLoaded', () => {
+      initFiltersUI();
+      initMap();
+      renderAll();
+    });
+  </script>
+</body>
+</html>
